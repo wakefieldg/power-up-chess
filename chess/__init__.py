@@ -134,8 +134,8 @@ class Status(enum.IntFlag):
 
     PAWNS_ON_BACKRANK = 1 << 3
     """
-    There are pawns on the backrank. Only horde allows players to have pawns
-    on their own backrank.
+    A pawn is on the opponent's backrank (it should have promoted). Pawns on
+    their own backrank are allowed: they get there by a reverse capture.
     """
 
     INVALID_CASTLING_RIGHTS = 1 << 4
@@ -170,9 +170,6 @@ class Status(enum.IntFlag):
     positions. Does not consider missing pieces in Crazyhouse.
     """
 
-    VARIANT = 1 << 9
-    """A variant specific rule is violated."""
-
 
 STATUS_VALID = Status.VALID
 STATUS_EMPTY_BOARD = Status.EMPTY_BOARD
@@ -184,7 +181,6 @@ STATUS_INVALID_EP_SQUARE = Status.INVALID_EP_SQUARE
 STATUS_OPPOSITE_CHECK = Status.OPPOSITE_CHECK
 STATUS_IMPOSSIBLE_CHECK = Status.IMPOSSIBLE_CHECK
 STATUS_TOO_MUCH_MATERIAL = Status.TOO_MUCH_MATERIAL
-STATUS_VARIANT = Status.VARIANT
 
 
 class Termination(enum.Enum):
@@ -204,12 +200,6 @@ class Termination(enum.Enum):
     """See :func:`chess.Board.can_claim_fifty_moves()`."""
     THREEFOLD_REPETITION = enum.auto()
     """See :func:`chess.Board.can_claim_threefold_repetition()`."""
-    VARIANT_WIN = enum.auto()
-    """See :func:`chess.Board.is_variant_win()`."""
-    VARIANT_LOSS = enum.auto()
-    """See :func:`chess.Board.is_variant_loss()`."""
-    VARIANT_DRAW = enum.auto()
-    """See :func:`chess.Board.is_variant_draw()`."""
 
 
 @dataclasses.dataclass
@@ -751,6 +741,10 @@ BB_KNIGHT_ATTACKS: list[Bitboard] = [_step_attacks(sq, [17, 15, 10, 6, -17, -15,
 BB_KING_ATTACKS: list[Bitboard] = [_step_attacks(sq, [9, 8, 7, 1, -9, -8, -7, -1]) for sq in SQUARES]
 BB_PAWN_ATTACKS: ByColor[list[Bitboard]] = [[_step_attacks(sq, deltas) for sq in SQUARES] for deltas in [[-7, -9], [7, 9]]]
 
+# Pawns can capture diagonally forwards and backwards, so their capture
+# attacks are symmetric with respect to color.
+BB_PAWN_CAPTURES: list[Bitboard] = [_step_attacks(sq, [-7, -9, 7, 9]) for sq in SQUARES]
+
 
 def _edges(square: Square) -> Bitboard:
     return ((BB_RANK_1 | BB_RANK_8) & ~BB_RANKS[square_rank(square)]) | ((BB_FILE_A | BB_FILE_H) & ~BB_FILES[square_file(square)])
@@ -1175,22 +1169,56 @@ class BaseBoard:
         king_mask = self.occupied_co[color] & self.kings & ~self._effective_promoted()
         return msb(king_mask) if king_mask and not king_mask & (king_mask - 1) else None
 
+    def _bishop_bounce_attacks_mask(self, square: Square, occupied: Bitboard) -> Bitboard:
+        """
+        Bounced-bishop attacks: like a normal bishop, but the ray reflects
+        off the board edges (file wall flips the file direction, rank wall
+        flips the rank direction; a corner flips both). Occupied squares
+        block the path inclusively, anywhere along it.
+        """
+        attacks = 0
+        visited = set()
+        f0, r0 = square_file(square), square_rank(square)
+        for df, dr in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            visited = set()
+            f, r = f0 + df, r0 + dr
+            while 0 <= f < 8 and 0 <= r < 8:
+                sq = (f, r)
+                if sq in visited:
+                    break
+                visited.add(sq)
+                s = f + 8 * r
+                attacks |= BB_SQUARES[s]
+                if BB_SQUARES[s] & occupied:
+                    break
+                # Reflect off the walls (after landing on the edge square).
+                if f == 0 or f == 7:
+                    df = -df
+                if r == 0 or r == 7:
+                    dr = -dr
+                f += df
+                r += dr
+        return attacks
+
     def attacks_mask(self, square: Square) -> Bitboard:
         bb_square = BB_SQUARES[square]
 
         if bb_square & self.pawns:
-            color = bool(bb_square & self.occupied_co[WHITE])
-            return BB_PAWN_ATTACKS[color][square]
+            return BB_PAWN_CAPTURES[square]
         elif bb_square & self.knights:
             return BB_KNIGHT_ATTACKS[square]
         elif bb_square & self.kings:
             return BB_KING_ATTACKS[square]
         else:
             attacks = 0
-            if bb_square & self.bishops or bb_square & self.queens:
+            if bb_square & self.bishops:
+                attacks = self._bishop_bounce_attacks_mask(square, self.occupied)
+            elif bb_square & self.queens:
                 attacks = BB_DIAG_ATTACKS[square][BB_DIAG_MASKS[square] & self.occupied]
             if bb_square & self.rooks or bb_square & self.queens:
                 attacks |= BB_RANK_ATTACKS[square][BB_RANK_MASKS[square] & self.occupied] | BB_FILE_ATTACKS[square][BB_FILE_MASKS[square] & self.occupied]
+            if bb_square & self.queens:
+                attacks |= BB_KNIGHT_ATTACKS[square]
             return attacks
 
     def attacks(self, square: Square) -> SquareSet:
@@ -1216,12 +1244,18 @@ class BaseBoard:
 
         attackers = (
             (BB_KING_ATTACKS[square] & self.kings)
-            | (BB_KNIGHT_ATTACKS[square] & self.knights)
+            | (BB_KNIGHT_ATTACKS[square] & (self.knights | self.queens))
             | (BB_RANK_ATTACKS[square][rank_pieces] & queens_and_rooks)
             | (BB_FILE_ATTACKS[square][file_pieces] & queens_and_rooks)
             | (BB_DIAG_ATTACKS[square][diag_pieces] & queens_and_bishops)
-            | (BB_PAWN_ATTACKS[not color][square] & self.pawns)
+            | (BB_PAWN_CAPTURES[square] & self.pawns)
         )
+
+        # Bouncing bishops: they can attack the square from any square of
+        # their bounce orbit, not just straight diagonals.
+        for bishop in scan_reversed(self.bishops):
+            if BB_SQUARES[bishop] & self._bishop_bounce_attacks_mask(square, occupied ^ BB_SQUARES[square]):
+                attackers |= BB_SQUARES[bishop]
 
         return attackers & self.occupied_co[color]
 
@@ -1895,6 +1929,10 @@ class _BoardState:
         "ep_square",
         "halfmove_clock",
         "fullmove_number",
+        "blast_used_w",
+        "blast_used_b",
+        "rook_teleport",
+        "knight_jump",
     )
 
     def __init__(self, board: Board) -> None:
@@ -1916,6 +1954,10 @@ class _BoardState:
         self.ep_square = board.ep_square
         self.halfmove_clock = board.halfmove_clock
         self.fullmove_number = board.fullmove_number
+        self.blast_used_w = board.blast_used[WHITE]
+        self.blast_used_b = board.blast_used[BLACK]
+        self.rook_teleport = board.rook_teleport
+        self.knight_jump = board.knight_jump
 
     def restore(self, board: Board) -> None:
         board.pawns = self.pawns
@@ -1936,6 +1978,10 @@ class _BoardState:
         board.ep_square = self.ep_square
         board.halfmove_clock = self.halfmove_clock
         board.fullmove_number = self.fullmove_number
+        board.blast_used[WHITE] = self.blast_used_w
+        board.blast_used[BLACK] = self.blast_used_b
+        board.rook_teleport = self.rook_teleport
+        board.knight_jump = self.knight_jump
 
 
 class Board(BaseBoard):
@@ -2034,6 +2080,29 @@ class Board(BaseBoard):
     promoted: Bitboard
     """A bitmask of pieces that have been promoted."""
 
+    blast_used: ByColor[bool]
+    """
+    Flags tracking whether each side has already used its once-per-game
+    king blast (capturing all pieces adjacent to its own king).
+    """
+
+    rook_teleport: Square | None
+    """
+    Set to the square of a rook that just captured a piece. While set, the
+    same side is to move and may teleport that rook to an empty square
+    adjacent to its own queen (or own king if the queen is gone) before the
+    turn passes.
+    """
+
+    knight_jump: Square | None
+    """
+    Set to the square of a knight that just captured a piece and may keep
+    jumping. While set, the same side is to move and may either capture again
+    with that knight (a knight move onto an enemy piece) or decline with a
+    null move. Not set if the capture gave check, or if the knight has no
+    further legal capture.
+    """
+
     chess960: bool
     """
     Whether the board is in Chess960 mode. In Chess960 castling moves are
@@ -2053,6 +2122,10 @@ class Board(BaseBoard):
         BaseBoard.__init__(self, None)
 
         self.chess960 = chess960
+
+        self.blast_used = [False, False]
+        self.rook_teleport = None
+        self.knight_jump = None
 
         self.ep_square = None
         self.move_stack = []
@@ -2107,6 +2180,9 @@ class Board(BaseBoard):
         self.ep_square = None
         self.halfmove_clock = 0
         self.fullmove_number = 1
+        self.blast_used = [False, False]
+        self.rook_teleport = None
+        self.knight_jump = None
 
         self.reset_board()
 
@@ -2129,6 +2205,9 @@ class Board(BaseBoard):
         self.ep_square = None
         self.halfmove_clock = 0
         self.fullmove_number = 1
+        self.blast_used = [False, False]
+        self.rook_teleport = None
+        self.knight_jump = None
 
         self.clear_board()
 
@@ -2174,12 +2253,23 @@ class Board(BaseBoard):
         self.clear_stack()
 
     def generate_pseudo_legal_moves(self, from_mask: Bitboard = BB_ALL, to_mask: Bitboard = BB_ALL) -> Iterator[Move]:
-        return self._generate_moves(from_mask, to_mask)
+        if self.rook_teleport is not None:
+            yield from self.generate_rook_teleports(from_mask, to_mask)
+            return
+        if self.knight_jump is not None:
+            yield from self.generate_knight_jumps(from_mask, to_mask)
+            return
+        yield from self._generate_moves(from_mask, to_mask)
 
     def _generate_moves(self, from_mask: Bitboard, to_mask: Bitboard, king: Square | None = None, blockers: Bitboard = BB_EMPTY) -> Iterator[Move]:
         # Generates pseudo-legal moves. If a king (that is not in check) and
         # its slider blockers are given, generates only the legal moves.
         our_pieces = self.occupied_co[self.turn]
+
+        # Generate the once-per-game king blast.
+        for move in self.generate_king_blast(from_mask, to_mask):
+            if king is None or self._is_blast_safe(move):
+                yield move
 
         # Generate piece moves.
         non_pawns = our_pieces & ~self.pawns & from_mask
@@ -2206,19 +2296,20 @@ class Board(BaseBoard):
         if not pawns:
             return
 
-        # Generate pawn captures.
+        # Only reaching the opponent's backrank promotes. A reverse capture
+        # onto the pawn's own backrank does not.
+        promotion_rank = BB_RANK_8 if self.turn == WHITE else BB_RANK_1
+
+        # Generate pawn captures (diagonally forwards and backwards).
         targets = self.occupied_co[not self.turn] & to_mask
-        if self.turn == WHITE:
-            capturers = pawns & (shift_down_left(targets) | shift_down_right(targets))
-        else:
-            capturers = pawns & (shift_up_left(targets) | shift_up_right(targets))
+        capturers = pawns & (shift_down_left(targets) | shift_down_right(targets) | shift_up_left(targets) | shift_up_right(targets))
 
         for from_square in scan_reversed(capturers):
-            moves = BB_PAWN_ATTACKS[self.turn][from_square] & targets
+            moves = BB_PAWN_CAPTURES[from_square] & targets
             if king is not None and blockers & BB_SQUARES[from_square]:
                 moves &= ray(king, from_square)
             for to_square in scan_reversed(moves):
-                if BB_SQUARES[to_square] & BB_BACKRANKS:
+                if BB_SQUARES[to_square] & promotion_rank:
                     yield Move(from_square, to_square, QUEEN)
                     yield Move(from_square, to_square, ROOK)
                     yield Move(from_square, to_square, BISHOP)
@@ -2233,10 +2324,12 @@ class Board(BaseBoard):
         # Prepare pawn advance generation.
         if self.turn == WHITE:
             single_moves = pawns << 8 & ~self.occupied
-            double_moves = single_moves << 8 & ~self.occupied & (BB_RANK_3 | BB_RANK_4)
+            double_moves = (pawns & BB_RANK_2) << 8 & ~self.occupied
+            double_moves = double_moves << 8 & ~self.occupied & BB_RANK_4
         else:
             single_moves = pawns >> 8 & ~self.occupied
-            double_moves = single_moves >> 8 & ~self.occupied & (BB_RANK_6 | BB_RANK_5)
+            double_moves = (pawns & BB_RANK_7) >> 8 & ~self.occupied
+            double_moves = double_moves >> 8 & ~self.occupied & BB_RANK_5
 
         single_moves &= to_mask
         double_moves &= to_mask
@@ -2245,7 +2338,7 @@ class Board(BaseBoard):
         for to_square in scan_reversed(single_moves):
             from_square = to_square + (8 if self.turn == BLACK else -8)
 
-            if BB_SQUARES[to_square] & BB_BACKRANKS:
+            if BB_SQUARES[to_square] & promotion_rank:
                 yield Move(from_square, to_square, QUEEN)
                 yield Move(from_square, to_square, ROOK)
                 yield Move(from_square, to_square, BISHOP)
@@ -2324,10 +2417,32 @@ class Board(BaseBoard):
             self.pop()
 
     def is_into_check(self, move: Move) -> bool:
+        # While a teleport is pending, legality means: the teleport does not
+        # leave the own king in check.
+        if self.rook_teleport is not None:
+            if not self.is_rook_teleport(move):
+                if not move:
+                    return self.is_check()
+                return True
+            return self._is_into_check_slow(move)
+
+        # While a knight multi-jump is pending, the only moves are a further
+        # capture by that knight, or declining.
+        if self.knight_jump is not None:
+            if not move:
+                return self.is_check()
+            if move not in self.generate_knight_jumps():
+                return True
+            return self._knight_capture_exposes_king(move.from_square, move.to_square)
+
+        # A rook capture can leave the king in check for the moment, provided
+        # a pending teleport resolves it.
+        if self._is_rook_capture(move) and not self.is_castling(move):
+            return not self._rook_capture_has_legal_outcome(move)
         kings = self.kings & self.occupied_co[self.turn]
         if not kings:
             return False
-        elif kings & (kings - 1):
+        elif kings & (kings - 1) or self.bishops:
             return self._is_into_check_slow(move)
         king = msb(kings)
 
@@ -2338,6 +2453,24 @@ class Board(BaseBoard):
 
         return not self._is_safe(king, self._slider_blockers(king), move)
 
+    def _rook_capture_has_legal_outcome(self, move: Move) -> bool:
+        """
+        A rook capture is legal if, after it, either the side to move is not in
+        check (it can decline the teleport) or some legal teleport resolves it.
+        """
+        self.push(move)
+        try:
+            # The teleport is pending, so the capturing side is still to
+            # move: its own king is in check if is_check() says so.
+            if not self.is_check():
+                return True
+            for teleport in self.generate_rook_teleports():
+                if not self._is_into_check_slow(teleport):
+                    return True
+            return False
+        finally:
+            self.pop()
+
     def _is_into_check_slow(self, move: Move) -> bool:
         # Can not castle out of check.
         if self.is_castling(move) and self.is_check():
@@ -2345,6 +2478,13 @@ class Board(BaseBoard):
 
         self.push(move)
         try:
+            if self.rook_teleport is not None:
+                # The move left a pending rook teleport: the pending teleport
+                # could still resolve a check, so the move is not rejected.
+                return False
+            if self.knight_jump is not None:
+                # The turn has not passed yet: our own king must be safe.
+                return self.is_check()
             return self.was_into_check()
         finally:
             self.pop()
@@ -2354,9 +2494,25 @@ class Board(BaseBoard):
         return any(self.is_attacked_by(self.turn, king) for king in scan_reversed(kings))
 
     def is_pseudo_legal(self, move: Move) -> bool:
-        # Null moves are not pseudo-legal.
+        # Null moves are not pseudo-legal, except declining a pending teleport.
         if not move:
+            return (self.rook_teleport is not None or self.knight_jump is not None) and not self.is_check()
+
+        # Rook teleport.
+        if move.drop == ROOK and move.from_square == move.to_square:
+            return self.rook_teleport is not None and move in self.generate_rook_teleports()
+
+        # King blast.
+        if move.from_square == move.to_square and move.drop == KING:
+            return move in self.generate_king_blast()
+
+        # No other moves are possible while a rook teleport is pending.
+        if self.rook_teleport is not None:
             return False
+
+        # While a knight multi-jump is pending, only that knight may capture.
+        if self.knight_jump is not None:
+            return move in self.generate_knight_jumps()
 
         # Drops are not pseudo-legal.
         if move.drop:
@@ -2404,40 +2560,7 @@ class Board(BaseBoard):
 
     def is_legal(self, move: Move) -> bool:
         """Check if a move is legal in the current position."""
-        return not self.is_variant_end() and self.is_pseudo_legal(move) and not self.is_into_check(move)
-
-    def is_variant_end(self) -> bool:
-        """
-        Checks if the game is over due to a special variant end condition.
-
-        Note, for example, that stalemate is not considered a variant-specific
-        end condition (this method will return ``False``), yet it can have a
-        special **result** in suicide chess (any of
-        :func:`~chess.Board.is_variant_loss()`,
-        :func:`~chess.Board.is_variant_win()`,
-        :func:`~chess.Board.is_variant_draw()` might return ``True``).
-        """
-        return False
-
-    def is_variant_loss(self) -> bool:
-        """
-        Checks if the current side to move lost due to a variant-specific
-        condition.
-        """
-        return False
-
-    def is_variant_win(self) -> bool:
-        """
-        Checks if the current side to move won due to a variant-specific
-        condition.
-        """
-        return False
-
-    def is_variant_draw(self) -> bool:
-        """
-        Checks if a variant-specific drawing condition is fulfilled.
-        """
-        return False
+        return self.is_pseudo_legal(move) and not self.is_into_check(move)
 
     def is_game_over(self, *, claim_draw: bool = False) -> bool:
         """
@@ -2471,8 +2594,7 @@ class Board(BaseBoard):
         :func:`stalemate <chess.Board.is_stalemate()>`,
         :func:`insufficient material <chess.Board.is_insufficient_material()>`,
         the :func:`seventyfive-move rule <chess.Board.is_seventyfive_moves()>`,
-        :func:`fivefold repetition <chess.Board.is_fivefold_repetition()>`,
-        or a :func:`variant end condition <chess.Board.is_variant_end()>`.
+        or :func:`fivefold repetition <chess.Board.is_fivefold_repetition()>`.
         Returns the :class:`chess.Outcome` if the game has ended, otherwise
         ``None``.
 
@@ -2485,15 +2607,6 @@ class Board(BaseBoard):
         unless *claim_draw* is given. Note that checking the latter can be
         slow.
         """
-        # Variant support.
-        if self.is_variant_loss():
-            return Outcome(Termination.VARIANT_LOSS, not self.turn)
-        if self.is_variant_win():
-            return Outcome(Termination.VARIANT_WIN, self.turn)
-        if self.is_variant_draw():
-            return Outcome(Termination.VARIANT_DRAW, None)
-
-        # Normal game end.
         if self.is_checkmate():
             return Outcome(Termination.CHECKMATE, not self.turn)
         if self.is_insufficient_material():
@@ -2526,9 +2639,6 @@ class Board(BaseBoard):
     def is_stalemate(self) -> bool:
         """Checks if the current position is a stalemate."""
         if self.is_check():
-            return False
-
-        if self.is_variant_end():
             return False
 
         return not any(self.generate_legal_moves())
@@ -2763,13 +2873,36 @@ class Board(BaseBoard):
         ep_square = self.ep_square
         self.ep_square = None
 
+        # Any move ends a pending knight multi-jump (a further capture may
+        # start a new one below).
+        self.knight_jump = None
+
         # Increment move counters.
         self.halfmove_clock += 1
         if self.turn == BLACK:
             self.fullmove_number += 1
 
         # On a null move, simply swap turns and reset the en passant square.
+        # While a rook teleport is pending, a null move declines the teleport.
         if not move:
+            self.rook_teleport = None
+            self.turn = not self.turn
+            return
+
+        # King blast: the king stays put and removes all adjacent pieces.
+        # Checked before drops, since blasts are encoded as king drops.
+        if self.is_king_blast(move):
+            self.halfmove_clock = 0
+            self._apply_king_blast(move)
+            self.turn = not self.turn
+            return
+
+        # Rook teleport: the pending capturing rook jumps to the destination.
+        # Checked before generic drops, since teleports are rook drops.
+        if move.drop == ROOK and move.from_square == move.to_square and self.rook_teleport is not None:
+            self._remove_piece_at(self.rook_teleport)
+            self._set_piece_at(move.to_square, ROOK, self.turn)
+            self.rook_teleport = None
             self.turn = not self.turn
             return
 
@@ -2849,6 +2982,33 @@ class Board(BaseBoard):
                 self._push_capture(move, capture_square, captured_piece_type, was_promoted)
 
         # Swap turn.
+        # A non-castling rook capture leaves a pending teleport for the same
+        # side: do not swap turn and remember the capturing rook's square.
+        # The move number is only advanced by the move that ends the turn.
+        if (
+            piece_type == ROOK
+            and captured_piece_type
+            and not castling
+            and not move.promotion
+        ):
+            self.rook_teleport = move.to_square
+            if self.turn == BLACK:
+                self.fullmove_number -= 1
+            return
+
+        # A knight capture lets the same knight keep jumping, unless it gave
+        # check or has nothing left to capture.
+        if (
+            piece_type == KNIGHT
+            and captured_piece_type
+            and not castling
+            and not self._opponent_in_check()
+            and self._has_knight_continuation(move.to_square)
+        ):
+            self.knight_jump = move.to_square
+            if self.turn == BLACK:
+                self.fullmove_number -= 1
+            return
         self.turn = not self.turn
 
     def pop(self) -> Move:
@@ -2882,7 +3042,7 @@ class Board(BaseBoard):
 
         :raises: :exc:`IllegalMoveError` if no matching legal move is found.
         """
-        if promotion is None and self.pawns & BB_SQUARES[from_square] and BB_SQUARES[to_square] & BB_BACKRANKS:
+        if promotion is None and self.pawns & BB_SQUARES[from_square] and BB_SQUARES[to_square] & (BB_RANK_8 if self.occupied_co[WHITE] & BB_SQUARES[from_square] else BB_RANK_1):
             promotion = QUEEN
 
         move = self._from_chess960(self.chess960, from_square, to_square, promotion)
@@ -2977,10 +3137,17 @@ class Board(BaseBoard):
         :param promoted: Mark promoted pieces like ``Q~``. By default, this is
             only enabled in chess variants where this is relevant.
         """
-        return " ".join([self.epd(shredder=shredder, en_passant=en_passant, promoted=promoted), str(self.halfmove_clock), str(self.fullmove_number)])
+        parts = [self._epd_fields(shredder=shredder, en_passant=en_passant, promoted=promoted), str(self.halfmove_clock), str(self.fullmove_number)]
+        if any(self.blast_used):
+            parts.append("bu=" + ("w" if self.blast_used[WHITE] else "") + ("b" if self.blast_used[BLACK] else ""))
+        if self.rook_teleport is not None:
+            parts.append("rt=" + SQUARE_NAMES[self.rook_teleport])
+        if self.knight_jump is not None:
+            parts.append("kj=" + SQUARE_NAMES[self.knight_jump])
+        return " ".join(parts)
 
     def shredder_fen(self, *, en_passant: EnPassantSpec = "legal", promoted: bool | None = None) -> str:
-        return " ".join([self.epd(shredder=True, en_passant=en_passant, promoted=promoted), str(self.halfmove_clock), str(self.fullmove_number)])
+        return " ".join([self._epd_fields(shredder=True, en_passant=en_passant, promoted=promoted), str(self.halfmove_clock), str(self.fullmove_number)])
 
     def set_fen(self, fen: str) -> None:
         """
@@ -3061,6 +3228,31 @@ class Board(BaseBoard):
 
             fullmove_number = max(fullmove_number, 1)
 
+        # King blast usage part (power-up chess extension), e.g. "bu wb".
+        blast_used = [False, False]
+        if parts and parts[0].startswith("bu="):
+            blast_part = parts.pop(0)[3:]
+            if not blast_part or any(c not in "wb" for c in blast_part):
+                raise ValueError(f"invalid king blast usage part in fen: {fen!r}")
+            blast_used[WHITE] = "w" in blast_part
+            blast_used[BLACK] = "b" in blast_part
+
+        # Pending rook teleport (power-up chess extension), e.g. "rt=d1".
+        rook_teleport = None
+        if parts and parts[0].startswith("rt="):
+            rt_part = parts.pop(0)[3:]
+            if rt_part not in SQUARE_NAMES:
+                raise ValueError(f"invalid rook teleport part in fen: {fen!r}")
+            rook_teleport = parse_square(rt_part)
+
+        # Pending knight multi-jump (power-up chess extension), e.g. "kj=e5".
+        knight_jump = None
+        if parts and parts[0].startswith("kj="):
+            kj_part = parts.pop(0)[3:]
+            if kj_part not in SQUARE_NAMES:
+                raise ValueError(f"invalid knight jump part in fen: {fen!r}")
+            knight_jump = parse_square(kj_part)
+
         # All parts should be consumed now.
         if parts:
             raise ValueError(f"fen string has more parts than expected: {fen!r}")
@@ -3074,6 +3266,9 @@ class Board(BaseBoard):
         self.ep_square = ep_square
         self.halfmove_clock = halfmove_clock
         self.fullmove_number = fullmove_number
+        self.blast_used = blast_used
+        self.rook_teleport = rook_teleport
+        self.knight_jump = knight_jump
         self.clear_stack()
 
     def pack(self, *, en_passant: EnPassantSpec = "legal", ignore_counters: bool = False) -> bytes:
@@ -3111,15 +3306,9 @@ class Board(BaseBoard):
               the corresponding pushed pawn. Only possible if
               :func:`~chess.Board.status()` reports
               :data:`~chess.STATUS_INVALID_EP_SQUARE`.
-            * Three-check: More than 3 remaining checks for either side.
-              Only possible if :func:`~chess.Board.status()` reports
-              :data:`~chess.STATUS_VARIANT`.
             * Crazyhouse: Kings in pockets. Only possible if
               :func:`~chess.Board.status()` reports
               :data:`~chess.STATUS_TOO_MANY_KINGS`.
-            * Crazyhouse: More than 255 pieces of any type in any pocket.
-              Only possible if :func:`~chess.Board.status()` reports
-              :data:`~chess.STATUS_VARIANT`.
             * Antichess: Promoted kings with castling rights. Only possible
               if :func:`~chess.Board.status()` reports
               :data:`~chess.STATUS_INVALID_CASTLING_RIGHTS`.
@@ -3410,19 +3599,38 @@ class Board(BaseBoard):
         >>> board.epd({"hmvc": board.halfmove_clock, "fmvn": board.fullmove_number})
         'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - hmvc 0; fmvn 1;'
         """
-        ep_square = self._ep_square(en_passant)
+        epd = [self._epd_fields(shredder=shredder, en_passant=en_passant, promoted=promoted)]
 
-        epd = [
-            self.board_fen(promoted=promoted),
-            "w" if self.turn == WHITE else "b",
-            self.castling_shredder_fen() if shredder else self.castling_xfen(),
-            SQUARE_NAMES[ep_square] if ep_square is not None else "-",
-        ]
+        # Power-up state is written as the operations "bu" (sides that have
+        # used their king blast, "w", "b" or "wb") and "rt" (square of the rook
+        # with a pending teleport), so that EPD round-trips the full position.
+        operations = {**self._epd_power_up_operations(), **{k: v for k, v in operations.items() if k not in ("bu", "rt", "kj")}}
 
         if operations:
             epd.append(self._epd_operations(operations))
 
         return " ".join(epd)
+
+    def _epd_fields(self, *, shredder: bool = False, en_passant: EnPassantSpec = "legal", promoted: bool | None = None) -> str:
+        ep_square = self._ep_square(en_passant)
+        return " ".join(
+            [
+                self.board_fen(promoted=promoted),
+                "w" if self.turn == WHITE else "b",
+                self.castling_shredder_fen() if shredder else self.castling_xfen(),
+                SQUARE_NAMES[ep_square] if ep_square is not None else "-",
+            ]
+        )
+
+    def _epd_power_up_operations(self) -> dict[str, str]:
+        operations: dict[str, str] = {}
+        if any(self.blast_used):
+            operations["bu"] = ("w" if self.blast_used[WHITE] else "") + ("b" if self.blast_used[BLACK] else "")
+        if self.rook_teleport is not None:
+            operations["rt"] = SQUARE_NAMES[self.rook_teleport]
+        if self.knight_jump is not None:
+            operations["kj"] = SQUARE_NAMES[self.knight_jump]
+        return operations
 
     def _validate_epd_opcode(self, opcode: str) -> None:
         if not opcode:
@@ -3571,10 +3779,17 @@ class Board(BaseBoard):
 
         # Parse ops.
         if len(parts) > 4:
-            operations = self._parse_epd_ops(parts.pop(), lambda: type(self)(" ".join(parts) + " 0 1"))
+            # Power-up state ("bu" and "rt" operations) is needed to parse
+            # the move operands, so find it up front.
+            state_fen = ""
+            for opcode in ("bu", "rt", "kj"):
+                match = re.search(r'(?:^|;)\s*' + opcode + r'\s+"([^"]*)"', parts[4])
+                if match:
+                    state_fen += f" {opcode}={match.group(1)}"
+            operations = self._parse_epd_ops(parts.pop(), lambda: type(self)(" ".join(parts) + " 0 1" + state_fen))
             parts.append(str(operations["hmvc"]) if "hmvc" in operations else "0")
             parts.append(str(operations["fmvn"]) if "fmvn" in operations else "1")
-            self.set_fen(" ".join(parts))
+            self.set_fen(" ".join(parts) + state_fen)
             return operations
         else:
             self.set_fen(epd)
@@ -3608,7 +3823,7 @@ class Board(BaseBoard):
         # Look ahead for check or checkmate.
         self.push(move)
         is_check = self.is_check()
-        is_checkmate = (is_check and self.is_checkmate()) or self.is_variant_loss() or self.is_variant_win()
+        is_checkmate = is_check and self.is_checkmate()
 
         # Add check or checkmate suffix.
         if is_checkmate and move:
@@ -3622,6 +3837,10 @@ class Board(BaseBoard):
         # Null move.
         if not move:
             return "--"
+
+        # King blast.
+        if self.is_king_blast(move):
+            return "K" + SQUARE_NAMES[move.from_square] + "!"
 
         # Drops.
         if move.drop:
@@ -3678,6 +3897,12 @@ class Board(BaseBoard):
                     san += RANK_NAMES[square_rank(move.from_square)]
         elif capture:
             san += FILE_NAMES[square_file(move.from_square)]
+
+            # Pawns capture backwards too, so two pawns on the same file can
+            # capture on the same square: add the rank (e.g. c4xb5).
+            same_file = self.pawns & self.occupied_co[self.turn] & BB_FILES[square_file(move.from_square)] & ~BB_SQUARES[move.from_square]
+            if same_file and any(self.generate_legal_moves(same_file, BB_SQUARES[move.to_square])):
+                san += RANK_NAMES[square_rank(move.from_square)]
 
         # Captures.
         if capture:
@@ -3741,6 +3966,24 @@ class Board(BaseBoard):
         # Match normal moves.
         match = SAN_REGEX.match(san)
         if not match:
+            # Rook teleport, e.g. R@d1.
+            teleport_match = re.match(r"^R@([a-h][1-8])[+#]?\Z", san)
+            if teleport_match:
+                dest = parse_square(teleport_match.group(1))
+                move = Move(dest, dest, drop=ROOK)
+                if move in self.generate_rook_teleports():
+                    return move
+                raise IllegalMoveError(f"illegal san: {san!r} in {self.fen()}")
+
+            # King blast, e.g. Ke1!.
+            blast_match = re.match(r"^K([a-h][1-8])![+#]?\Z", san)
+            if blast_match:
+                king_sq = parse_square(blast_match.group(1))
+                for move in self.generate_king_blast():
+                    if move.from_square == king_sq:
+                        return move
+                raise IllegalMoveError(f"illegal san: {san!r} in {self.fen()}")
+
             # Castling.
             try:
                 if san in ["O-O", "O-O+", "O-O#", "0-0", "0-0+", "0-0#"]:
@@ -3917,11 +4160,19 @@ class Board(BaseBoard):
 
     def is_capture(self, move: Move) -> bool:
         """Checks if the given pseudo-legal move is a capture."""
+        if self.is_rook_teleport(move):
+            return False
+        if self.is_king_blast(move):
+            return bool(BB_KING_ATTACKS[move.from_square] & self.occupied)
         touched = BB_SQUARES[move.from_square] ^ BB_SQUARES[move.to_square]
         return bool(touched & self.occupied_co[not self.turn]) or self.is_en_passant(move)
 
     def is_zeroing(self, move: Move) -> bool:
         """Checks if the given pseudo-legal move is a capture or pawn move."""
+        if self.is_rook_teleport(move):
+            return False
+        if self.is_king_blast(move):
+            return True
         touched = BB_SQUARES[move.from_square] ^ BB_SQUARES[move.to_square]
         return bool(touched & self.pawns or touched & self.occupied_co[not self.turn] or move.drop == PAWN)
 
@@ -4114,8 +4365,7 @@ class Board(BaseBoard):
         :data:`~chess.STATUS_INVALID_EP_SQUARE`,
         :data:`~chess.STATUS_OPPOSITE_CHECK`,
         :data:`~chess.STATUS_IMPOSSIBLE_CHECK`,
-        :data:`~chess.STATUS_TOO_MUCH_MATERIAL`,
-        :data:`~chess.STATUS_VARIANT`.
+        :data:`~chess.STATUS_TOO_MUCH_MATERIAL`.
 
         See :class:`~chess.Status` for details.
         """
@@ -4140,7 +4390,9 @@ class Board(BaseBoard):
             errors |= STATUS_EMPTY_BOARD
 
         # Pawns can not be on the back rank.
-        if self.pawns & BB_BACKRANKS:
+        # A pawn reaching the opponent's backrank promotes. A pawn on its own
+        # backrank is possible after a reverse capture.
+        if self.pawns & ((self.occupied_co[WHITE] & BB_RANK_8) | (self.occupied_co[BLACK] & BB_RANK_1)):
             errors |= STATUS_PAWNS_ON_BACKRANK
 
         for color in COLORS:
@@ -4285,7 +4537,9 @@ class Board(BaseBoard):
         return blockers & self.occupied_co[self.turn]
 
     def _is_safe(self, king: Square, blockers: Bitboard, move: Move) -> bool:
-        if move.from_square == king:
+        if self.is_king_blast(move):
+            return self._is_blast_safe(move)
+        elif move.from_square == king:
             if self.is_castling(move):
                 return True
             else:
@@ -4306,6 +4560,11 @@ class Board(BaseBoard):
             for to_square in scan_reversed(BB_KING_ATTACKS[king] & ~self.occupied_co[self.turn] & ~attacked & to_mask):
                 yield Move(king, to_square)
 
+        # The king blast can capture the checker.
+        for move in self.generate_king_blast(from_mask, to_mask):
+            if self._is_blast_safe(move):
+                yield move
+
         checker = msb(checkers)
         if BB_SQUARES[checker] == checkers:
             # Capture or block a single checker.
@@ -4321,38 +4580,43 @@ class Board(BaseBoard):
                     yield from self.generate_pseudo_legal_ep(from_mask, to_mask)
 
     def generate_legal_moves(self, from_mask: Bitboard = BB_ALL, to_mask: Bitboard = BB_ALL) -> Iterator[Move]:
-        if self.is_variant_end():
-            return
-
-        kings = self.kings & self.occupied_co[self.turn]
-        if kings & (kings - 1):
-            # Multiple kings (invalid position). Slow but simple.
-            for move in self.generate_pseudo_legal_moves(from_mask, to_mask):
+        # While a rook teleport is pending, only legal teleports (and a
+        # decline when not in check) are available.
+        if self.rook_teleport is not None:
+            for move in self.generate_rook_teleports(from_mask, to_mask):
                 if not self._is_into_check_slow(move):
                     yield move
-        elif kings:
-            king = msb(kings)
-            blockers = self._slider_blockers(king)
-            checkers = self.attackers_mask(not self.turn, king)
-            if checkers:
-                # Only moves of the king, moves of pinned pieces and en passant
-                # captures can expose the king.
-                delicate = kings | blockers
-                if self.ep_square:
-                    delicate |= BB_PAWN_ATTACKS[not self.turn][self.ep_square] & self.pawns
-
-                for move in self._generate_evasions(king, checkers, from_mask, to_mask):
-                    if not delicate & BB_SQUARES[move.from_square] or self._is_safe(king, blockers, move):
-                        yield move
-            else:
-                yield from self._generate_moves(from_mask, to_mask, king, blockers)
-        else:
-            yield from self.generate_pseudo_legal_moves(from_mask, to_mask)
-
-    def generate_legal_ep(self, from_mask: Bitboard = BB_ALL, to_mask: Bitboard = BB_ALL) -> Iterator[Move]:
-        if self.is_variant_end():
+            # The decline is not tied to any square, so it is only generated
+            # when the masks do not restrict the moves.
+            if from_mask == BB_ALL and to_mask == BB_ALL and not self.is_check():
+                yield Move.null()
             return
 
+        # While a knight multi-jump is pending: further captures by that
+        # knight that keep the king safe, or declining.
+        if self.knight_jump is not None:
+            for move in self.generate_knight_jumps(from_mask, to_mask):
+                if not self._knight_capture_exposes_king(move.from_square, move.to_square):
+                    yield move
+            # The decline is not tied to any square, so it is only generated
+            # when the masks do not restrict the moves.
+            if from_mask == BB_ALL and to_mask == BB_ALL and not self.is_check():
+                yield Move.null()
+            return
+
+        # Rook captures may defer into the pending-teleport state; the fast
+        # path cannot model that, so filter them explicitly.
+        for move in self._generate_moves(from_mask, to_mask):
+            if self._is_rook_capture(move) and not self.is_castling(move):
+                if not self._rook_capture_has_legal_outcome(move):
+                    continue
+                yield move
+            else:
+                if not self._is_into_check_slow(move):
+                    yield move
+        return
+
+    def generate_legal_ep(self, from_mask: Bitboard = BB_ALL, to_mask: Bitboard = BB_ALL) -> Iterator[Move]:
         for move in self.generate_pseudo_legal_ep(from_mask, to_mask):
             if not self.is_into_check(move):
                 yield move
@@ -4366,7 +4630,7 @@ class Board(BaseBoard):
     def generate_castling_moves(self, from_mask: Bitboard = BB_ALL, to_mask: Bitboard = BB_ALL) -> Iterator[Move]:
         backrank = BB_RANK_1 if self.turn == WHITE else BB_RANK_8
         candidates = self.clean_castling_rights() & backrank & to_mask
-        if not candidates or self.is_variant_end():
+        if not candidates:
             return
 
         king = self.occupied_co[self.turn] & self.kings & ~self._effective_promoted() & backrank & from_mask
@@ -4391,6 +4655,149 @@ class Board(BaseBoard):
                 or self._attacked_for_king(king_to, self.occupied ^ king ^ rook ^ rook_to)
             ):
                 yield self._from_chess960(self.chess960, king_square, candidate)
+
+    def blast_available(self, color: Color | None = None) -> bool:
+        """
+        Checks whether the king blast is still available for the given color
+        (defaulting to the side to move). The blast is a once-per-game move
+        that captures all pieces (of either color) adjacent to the king,
+        without moving the king itself.
+        """
+        color = self.turn if color is None else color
+        if self.blast_used[color]:
+            return False
+        return bool(self.kings & self.occupied_co[color])
+
+    def generate_king_blast(self, from_mask: Bitboard = BB_ALL, to_mask: Bitboard = BB_ALL) -> Iterator[Move]:
+        """
+        Generates the pseudo-legal king blast move for the side to move, if
+        still unused this game. The king stays on its square and captures all
+        adjacent pieces of either color.
+        """
+        if not self.blast_available() or self.rook_teleport is not None or self.knight_jump is not None:
+            return
+        kings = self.kings & self.occupied_co[self.turn] & from_mask
+        if not kings or kings & (kings - 1):
+            return
+        king = msb(kings)
+        if not BB_SQUARES[king] & to_mask:
+            return
+        yield Move(king, king, drop=KING)
+
+    def is_king_blast(self, move: Move) -> bool:
+        """Checks whether the given move is a king blast move."""
+        return (
+            move.drop == KING
+            and move.from_square == move.to_square
+            and bool(self.kings & self.occupied_co[self.turn] & BB_SQUARES[move.from_square])
+        )
+
+    def _teleport_anchor(self) -> Square | None:
+        """The own queen's square, or the own king's square if there is no queen."""
+        color = self.turn
+        queens = self.queens & self.occupied_co[color] & ~self._effective_promoted()
+        if queens:
+            return msb(queens)
+        kings = self.kings & self.occupied_co[color] & ~self._effective_promoted()
+        if kings:
+            return msb(kings)
+        return None
+
+    def generate_rook_teleports(self, from_mask: Bitboard = BB_ALL, to_mask: Bitboard = BB_ALL) -> Iterator[Move]:
+        """
+        Generates pseudo-legal rook teleport drop moves while a teleport is
+        pending: the capturing rook may jump to any empty square adjacent to
+        its own queen (or own king if the queen is gone).
+        """
+        if self.rook_teleport is None:
+            return
+        anchor = self._teleport_anchor()
+        if anchor is None:
+            return
+        destinations = BB_KING_ATTACKS[anchor] & ~self.occupied & to_mask
+        for to_square in scan_reversed(destinations):
+            yield Move(to_square, to_square, drop=ROOK)
+
+    def is_rook_teleport(self, move: Move) -> bool:
+        """Checks whether the given move is a rook teleport drop."""
+        return (
+            move.drop == ROOK
+            and move.from_square == move.to_square
+            and self.rook_teleport is not None
+        )
+
+    def _opponent_in_check(self) -> bool:
+        """
+        Checks whether the side that has just moved gives check, while the
+        turn has not passed yet (used for the pending multi-jump decision).
+        """
+        kings = self.kings & self.occupied_co[not self.turn]
+        return any(self.is_attacked_by(self.turn, king) for king in scan_reversed(kings))
+
+    def generate_knight_jumps(self, from_mask: Bitboard = BB_ALL, to_mask: Bitboard = BB_ALL) -> Iterator[Move]:
+        """
+        Generates the pseudo-legal continuation captures while a knight
+        multi-jump is pending: the knight that has just captured may capture
+        again with a knight move. Kings cannot be captured.
+        """
+        square = self.knight_jump
+        if square is None or not self.knights & self.occupied_co[self.turn] & BB_SQUARES[square] & from_mask:
+            return
+        targets = BB_KNIGHT_ATTACKS[square] & self.occupied_co[not self.turn] & ~self.kings & to_mask
+        for to_square in scan_reversed(targets):
+            yield Move(square, to_square)
+
+    def _knight_capture_exposes_king(self, from_square: Square, to_square: Square) -> bool:
+        # Checks whether a knight capture leaves any own king attacked,
+        # without pushing the move.
+        occupied = self.occupied ^ BB_SQUARES[from_square]
+        captured = BB_SQUARES[to_square]
+        for king in scan_reversed(self.kings & self.occupied_co[self.turn]):
+            if self.attackers_mask(not self.turn, king, occupied) & ~captured:
+                return True
+        return False
+
+    def _has_knight_continuation(self, square: Square) -> bool:
+        # Called while the capturing side is still to move, with the knight
+        # already on *square*.
+        targets = BB_KNIGHT_ATTACKS[square] & self.occupied_co[not self.turn] & ~self.kings
+        return any(not self._knight_capture_exposes_king(square, to_square) for to_square in scan_reversed(targets))
+
+    def is_knight_jump_pending(self) -> bool:
+        """Checks whether the side to move may continue a knight multi-jump."""
+        return self.knight_jump is not None
+
+    def _is_teleport_legal(self, move: Move) -> bool:
+        # The teleport is legal only if it does not leave the own king in check.
+        self.push(move)
+        try:
+            return not self.was_into_check()
+        finally:
+            self.pop()
+
+    def _is_rook_capture(self, move: Move) -> bool:
+        return (
+            self.piece_type_at(move.from_square) == ROOK
+            and not move.drop
+            and bool(self.occupied_co[not self.turn] & BB_SQUARES[move.to_square]
+                     or (self.ep_square is not None and self.is_en_passant(move)))
+        )
+
+    def _is_blast_safe(self, move: Move) -> bool:
+        # A blast can expose the king to a slider by removing shielding
+        # pieces. Simulate it.
+        self.push(move)
+        try:
+            return not self.was_into_check()
+        finally:
+            self.pop()
+
+    def _apply_king_blast(self, move: Move) -> None:
+        king = move.from_square
+        blast = BB_KING_ATTACKS[king] & self.occupied
+        for square in scan_reversed(blast):
+            self._remove_piece_at(square)
+        self.blast_used[self.turn] = True
 
     def _from_chess960(self, chess960: bool, from_square: Square, to_square: Square, promotion: PieceType | None = None, drop: PieceType | None = None) -> Move:
         if not chess960 and promotion is None and drop is None:
@@ -4435,6 +4842,10 @@ class Board(BaseBoard):
             self.turn,
             self.clean_castling_rights(),
             self.ep_square if self.has_legal_en_passant() else None,
+            not self.blast_available(WHITE),
+            not self.blast_available(BLACK),
+            self.rook_teleport,
+            self.knight_jump,
         )
 
     def __repr__(self) -> str:
@@ -4478,6 +4889,11 @@ class Board(BaseBoard):
         """
         super().apply_mirror()
         self.turn = not self.turn
+        self.blast_used = [self.blast_used[WHITE], self.blast_used[BLACK]]
+        if self.rook_teleport is not None:
+            self.rook_teleport ^= 56
+        if self.knight_jump is not None:
+            self.knight_jump ^= 56
 
     def mirror(self) -> Self:
         """
@@ -4504,6 +4920,10 @@ class Board(BaseBoard):
         board = super().copy()
 
         board.chess960 = self.chess960
+
+        board.blast_used = self.blast_used.copy()
+        board.rook_teleport = self.rook_teleport
+        board.knight_jump = self.knight_jump
 
         board.ep_square = self.ep_square
         board.castling_rights = self.castling_rights

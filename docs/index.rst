@@ -8,13 +8,8 @@ Contents
 
     core
     pgn
-    polyglot
-    gaviota
-    syzygy
-    chesstb
     engine
     svg
-    variant
 
 Indices and tables
 ------------------

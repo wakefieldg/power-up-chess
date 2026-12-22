@@ -5,7 +5,6 @@ import unittest
 
 import chess
 import chess.engine
-import chess.variant
 
 from tests.helpers import catchAndSkip
 
@@ -1162,16 +1161,15 @@ class EngineTestCase(unittest.TestCase):
                 [
                     "feature done=0 ping=1 setboard=1",
                     "feature exclude=1",
-                    'feature variants="normal,atomic" done=1',
+                    'feature variants="normal" done=1',
                 ],
             )
             await protocol.initialize()
             mock.assert_done()
 
-            board = chess.variant.AtomicBoard("rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1")
+            board = chess.Board("rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1")
             limit = chess.engine.Limit(depth=1)
             mock.expect("new")
-            mock.expect("variant atomic")
             mock.expect("force")
             mock.expect("setboard rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1")
             mock.expect("exclude all")

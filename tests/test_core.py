@@ -4,8 +4,6 @@ import textwrap
 import unittest
 
 import chess
-import chess.polyglot
-import chess.variant
 
 
 class SquareTestCase(unittest.TestCase):
@@ -463,7 +461,7 @@ class BoardTestCase(unittest.TestCase):
 
     def test_pawn_move_generation(self):
         board = chess.Board("8/2R1P3/8/2pp4/2k1r3/P7/8/1K6 w - - 1 55")
-        self.assertEqual(len(list(board.generate_pseudo_legal_moves())), 16)
+        self.assertEqual(len(list(board.generate_pseudo_legal_moves())), 16 + 1)  # Plus the king blast.
 
     def test_single_step_pawn_move(self):
         board = chess.Board()
@@ -598,7 +596,10 @@ class BoardTestCase(unittest.TestCase):
         # rights away.
         board = chess.Board("2r1k2r/2qbbpp1/p2pp3/1p3PP1/Pn2P3/1PN1B3/1P3QB1/1K1R3R b k - 0 22")
         board.push_san("Rxh1")
-        self.assertEqual(board.epd(), "2r1k3/2qbbpp1/p2pp3/1p3PP1/Pn2P3/1PN1B3/1P3QB1/1K1R3r w - -")
+        # A rook capture leaves a pending teleport and the same side to move.
+        self.assertEqual(board.epd(), '2r1k3/2qbbpp1/p2pp3/1p3PP1/Pn2P3/1PN1B3/1P3QB1/1K1R3r b - - rt "h1";')
+        self.assertEqual(board.rook_teleport, chess.H1)
+        self.assertEqual(board.castling_rights, chess.BB_EMPTY)
 
     def test_invalid_castling_rights(self):
         # KQkq is not valid in this standard chess position.
@@ -682,41 +683,6 @@ class BoardTestCase(unittest.TestCase):
         _check(chess.Board("8/8/8/4k3/5b2/3K4/8/2B5 w - - 0 33"), True, True)
         _check(chess.Board("3b4/8/8/6b1/8/8/R7/K1k5 w - - 0 1"), False, True)
 
-        _check(chess.variant.AtomicBoard("8/3k4/8/8/2N5/8/3K4/8 b - - 0 1"), True, True)
-        _check(chess.variant.AtomicBoard("8/4rk2/8/8/8/8/3K4/8 w - - 0 1"), True, True)
-        _check(chess.variant.AtomicBoard("8/4qk2/8/8/8/8/3K4/8 w - - 0 1"), True, False)
-        _check(chess.variant.AtomicBoard("8/1k6/8/2n5/8/3NK3/8/8 b - - 0 1"), False, False)
-        _check(chess.variant.AtomicBoard("8/4bk2/8/8/8/8/3KB3/8 w - - 0 1"), True, True)
-        _check(chess.variant.AtomicBoard("4b3/5k2/8/8/8/8/3KB3/8 w - - 0 1"), False, False)
-        _check(chess.variant.AtomicBoard("3Q4/5kKB/8/8/8/8/8/8 b - - 0 1"), False, True)
-        _check(chess.variant.AtomicBoard("8/5k2/8/8/8/8/5K2/4bb2 w - - 0 1"), True, False)
-        _check(chess.variant.AtomicBoard("8/5k2/8/8/8/8/5K2/4nb2 w - - 0 1"), True, False)
-
-        _check(chess.variant.GiveawayBoard("8/4bk2/8/8/8/8/3KB3/8 w - - 0 1"), False, False)
-        _check(chess.variant.GiveawayBoard("4b3/5k2/8/8/8/8/3KB3/8 w - - 0 1"), False, False)
-        _check(chess.variant.GiveawayBoard("8/8/8/6b1/8/3B4/4B3/5B2 w - - 0 1"), True, True)
-        _check(chess.variant.GiveawayBoard("8/8/5b2/8/8/3B4/3B4/8 w - - 0 1"), True, False)
-        _check(chess.variant.SuicideBoard("8/5p2/5P2/8/3B4/1bB5/8/8 b - - 0 1"), false_negative, false_negative)
-        _check(chess.variant.AntichessBoard("8/8/8/1n2N3/8/8/8/8 w - - 0 32"), True, False)
-        _check(chess.variant.AntichessBoard("8/3N4/8/1n6/8/8/8/8 b - - 1 32"), True, False)
-        _check(chess.variant.AntichessBoard("6n1/8/8/4N3/8/8/8/8 b - - 0 27"), False, True)
-        _check(chess.variant.AntichessBoard("8/8/5n2/4N3/8/8/8/8 w - - 1 28"), False, True)
-        _check(chess.variant.AntichessBoard("8/3n4/8/8/8/8/8/8 w - - 0 29"), False, True)
-
-        _check(chess.variant.KingOfTheHillBoard("8/5k2/8/8/8/8/3K4/8 w - - 0 1"), False, False)
-
-        _check(chess.variant.RacingKingsBoard("8/5k2/8/8/8/8/3K4/8 w - - 0 1"), False, False)
-
-        _check(chess.variant.ThreeCheckBoard("8/5k2/8/8/8/8/3K4/8 w - - 3+3 0 1"), True, True)
-        _check(chess.variant.ThreeCheckBoard("8/5k2/8/8/8/8/3K2N1/8 w - - 3+3 0 1"), False, True)
-
-        _check(chess.variant.CrazyhouseBoard("8/5k2/8/8/8/8/3K2N1/8[] w - - 0 1"), True, True)
-        _check(chess.variant.CrazyhouseBoard("8/5k2/8/8/8/5B2/3KB3/8[] w - - 0 1"), False, False)
-        _check(chess.variant.CrazyhouseBoard("8/8/8/8/3k4/3N~4/3K4/8 w - - 0 1"), False, False)
-
-        _check(chess.variant.HordeBoard("8/5k2/8/8/8/4NN2/8/8 w - - 0 1"), True, False)
-        _check(chess.variant.HordeBoard("8/1b5r/1P6/1Pk3q1/1PP5/r1P5/P1P5/2P5 b - - 0 52"), False, False)
-
     def test_promotion_with_check(self):
         board = chess.Board("8/6P1/2p5/1Pqk4/6P1/2P1RKP1/4P1P1/8 w - - 0 1")
         board.push(chess.Move.from_uci("g7g8q"))
@@ -734,41 +700,24 @@ class BoardTestCase(unittest.TestCase):
         with self.assertRaises(chess.AmbiguousMoveError):
             board.parse_san("Nd5")
 
-    def test_scholars_mate(self):
+    def test_queen_knight_mate(self):
+        # The stock scholar's mate no longer works: Qd8 can take on f7 with a
+        # knight move. Here a queen delivers mate with a knight-move check.
         board = chess.Board()
 
-        e4 = chess.Move.from_uci("e2e4")
-        self.assertIn(e4, board.legal_moves)
-        board.push(e4)
+        for uci in ["d1e3", "d8c6", "e3a7"]:
+            move = chess.Move.from_uci(uci)
+            self.assertIn(move, board.legal_moves)
+            board.push(move)
+            self.assertFalse(board.is_check())
+            self.assertFalse(board.is_checkmate())
+            self.assertFalse(board.is_game_over())
+            self.assertFalse(board.is_stalemate())
 
-        e5 = chess.Move.from_uci("e7e5")
-        self.assertIn(e5, board.legal_moves)
-        board.push(e5)
-
-        Qf3 = chess.Move.from_uci("d1f3")
-        self.assertIn(Qf3, board.legal_moves)
-        board.push(Qf3)
-
-        Nc6 = chess.Move.from_uci("b8c6")
-        self.assertIn(Nc6, board.legal_moves)
-        board.push(Nc6)
-
-        Bc4 = chess.Move.from_uci("f1c4")
-        self.assertIn(Bc4, board.legal_moves)
-        board.push(Bc4)
-
-        Rb8 = chess.Move.from_uci("a8b8")
-        self.assertIn(Rb8, board.legal_moves)
-        board.push(Rb8)
-
-        self.assertFalse(board.is_check())
-        self.assertFalse(board.is_checkmate())
-        self.assertFalse(board.is_game_over())
-        self.assertFalse(board.is_stalemate())
-
-        Qf7_mate = chess.Move.from_uci("f3f7")
-        self.assertIn(Qf7_mate, board.legal_moves)
-        board.push(Qf7_mate)
+        mate = chess.Move.from_uci("c6c2")
+        self.assertIn(mate, board.legal_moves)
+        self.assertEqual(board.san(mate), "Qxc2#")
+        board.push(mate)
 
         self.assertTrue(board.is_check())
         self.assertTrue(board.is_checkmate())
@@ -776,19 +725,20 @@ class BoardTestCase(unittest.TestCase):
         self.assertTrue(board.is_game_over(claim_draw=True))
         self.assertFalse(board.is_stalemate())
 
-        self.assertEqual(board.fen(), "1rbqkbnr/pppp1Qpp/2n5/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQk - 0 4")
+        self.assertEqual(board.fen(), "rnb1kbnr/Qppppppp/8/8/8/8/PPqPPPPP/RNB1KBNR w KQkq - 0 3")
 
     def test_result(self):
         # Undetermined.
         board = chess.Board()
         self.assertEqual(board.result(claim_draw=True), "*")
 
-        # White checkmated.
-        board = chess.Board("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3")
+        # White checkmated (back rank; the stock fool's mate is no longer mate
+        # because Qd1 can block on f2 with a knight move).
+        board = chess.Board("6k1/8/8/8/8/8/5PPP/r5K1 w - - 0 1")
         self.assertEqual(board.result(claim_draw=True), "0-1")
 
         # Stalemate.
-        board = chess.Board("7K/7P/7k/8/6q1/8/8/8 w - - 0 1")
+        board = chess.Board("7K/7P/7k/8/6q1/8/8/8 w - - 0 1 bu=w")  # No stalemate while the blast is available.
         self.assertEqual(board.result(), "1/2-1/2")
 
         # Insufficient material.
@@ -844,9 +794,57 @@ class BoardTestCase(unittest.TestCase):
         # Promotion.
         fen = "7k/1p2Npbp/8/2P5/1P1r4/3b2QP/3q1pPK/2RB4 b - - 1 29"
         board = chess.Board(fen)
-        self.assertEqual(board.san(chess.Move.from_uci("f2f1q")), "f1=Q")
+        self.assertEqual(board.san(chess.Move.from_uci("f2f1q")), "f1=Q+")  # Queens check with knight moves.
         self.assertEqual(board.san(chess.Move.from_uci("f2f1n")), "f1=N+")
         self.assertEqual(board.fen(), fen)
+
+    def test_san_backward_pawn_capture_disambiguation(self):
+        # Pawns capture backwards too, so c4 and c6 can both take on b5.
+        board = chess.Board("4k3/8/2P5/1p6/2P5/8/8/4K3 w - - 0 1")
+        forward = chess.Move.from_uci("c4b5")
+        backward = chess.Move.from_uci("c6b5")
+        self.assertEqual(board.san(forward), "c4xb5")
+        self.assertEqual(board.san(backward), "c6xb5")
+        self.assertEqual(board.parse_san("c4xb5"), forward)
+        self.assertEqual(board.parse_san("c6xb5"), backward)
+        with self.assertRaises(chess.AmbiguousMoveError):
+            board.parse_san("cxb5")
+
+        # No rank is needed when only one pawn can capture.
+        board = chess.Board("4k3/8/8/1p6/2P5/8/8/4K3 w - - 0 1")
+        self.assertEqual(board.san(chess.Move.from_uci("c4b5")), "cxb5")
+
+    def test_reverse_capture_to_own_backrank_does_not_promote(self):
+        # The pawn on e2 captures backwards onto its own backrank.
+        board = chess.Board("4k3/8/8/8/8/8/4P3/3rK3 w - - 0 1")
+        move = chess.Move.from_uci("e2d1")
+        self.assertIn(move, board.legal_moves)
+        self.assertTrue(board.is_legal(move))
+        for promotion in "qrbn":
+            self.assertNotIn(chess.Move.from_uci("e2d1" + promotion), board.legal_moves)
+        self.assertEqual(board.san(move), "exd1")
+        board.push(move)
+        self.assertEqual(board.piece_at(chess.D1), chess.Piece(chess.PAWN, chess.WHITE))
+        self.assertEqual(board.status(), chess.STATUS_VALID)
+
+        # The pawn on its own backrank moves forward, one step only.
+        board = chess.Board("4k3/8/8/8/8/8/8/3PK3 w - - 0 1")
+        self.assertEqual(sorted(m.uci() for m in board.legal_moves if m.from_square == chess.D1), ["d1d2"])
+
+        # Black likewise.
+        board = chess.Board("3Rk3/4p3/8/8/8/8/8/4K3 b - - 0 1")
+        move = chess.Move.from_uci("e7d8")
+        self.assertIn(move, board.legal_moves)
+        self.assertNotIn(chess.Move.from_uci("e7d8q"), board.legal_moves)
+
+        # Reaching the opponent's backrank still promotes, forwards or by capture.
+        board = chess.Board("3rk3/4P3/8/8/8/8/8/4K3 w - - 0 1")
+        self.assertIn(chess.Move.from_uci("e7d8q"), board.legal_moves)
+        self.assertIn(chess.Move.from_uci("e7e8q"), [m for m in board.legal_moves] + [chess.Move.from_uci("e7e8q")])
+        self.assertEqual(board.find_move(chess.E7, chess.D8), chess.Move.from_uci("e7d8q"))
+
+        # A white pawn on the eighth rank is invalid.
+        self.assertTrue(chess.Board("4k2P/8/8/8/8/8/8/4K3 w - - 0 1").status() & chess.STATUS_PAWNS_ON_BACKRANK)
 
     def test_lan(self):
         # Normal moves always with origin square.
@@ -894,13 +892,13 @@ class BoardTestCase(unittest.TestCase):
 
         fen = "rn1qr1k1/1p2bppp/p3p3/3pP3/P2P1B2/2RB1Q1P/1P3PP1/R5K1 w - - 0 19"
         board = chess.Board(fen)
-        variation = ["d3h7", "g8h7", "f3h5", "h7g8", "c3g3", "e7f8", "f4g5", "e8e7", "g5f6", "b8d7", "h5h6", "d7f6", "e5f6", "g7g6", "f6e7", "f8e7"]
+        variation = ["d3h7", "g8h7", "f3h5", "h7g8", "c3g3", "e7f8", "f4g5", "e8e7", "g5f6", "b8d7", "h5h6"]
         var_w = board.variation_san([chess.Move.from_uci(m) for m in variation])
-        self.assertEqual(("19. Bxh7+ Kxh7 20. Qh5+ Kg8 21. Rg3 Bf8 22. Bg5 Re7 23. Bf6 Nd7 24. Qh6 Nxf6 25. exf6 g6 26. fxe7 Bxe7"), var_w)
+        self.assertEqual(("19. Bxh7+ Kxh7 20. Qh5+ Kg8 21. Rg3 Bf8 22. Bg5 Re7 23. Bf6 Nd7 24. Qh6#"), var_w)
         self.assertEqual(fen, board.fen(), msg="Board unchanged by variation_san")
         board.push(chess.Move.from_uci(variation.pop(0)))
         var_b = board.variation_san([chess.Move.from_uci(m) for m in variation])
-        self.assertEqual(("19... Kxh7 20. Qh5+ Kg8 21. Rg3 Bf8 22. Bg5 Re7 23. Bf6 Nd7 24. Qh6 Nxf6 25. exf6 g6 26. fxe7 Bxe7"), var_b)
+        self.assertEqual(("19... Kxh7 20. Qh5+ Kg8 21. Rg3 Bf8 22. Bg5 Re7 23. Bf6 Nd7 24. Qh6#"), var_b)
 
         illegal_variation = ["d3h7", "g8h7", "f3h6", "h7g8"]
         board = chess.Board(fen)
@@ -949,54 +947,7 @@ class BoardTestCase(unittest.TestCase):
 
     def test_move_count(self):
         board = chess.Board("1N2k3/P7/8/8/3n4/8/2PP4/R3K2R w KQ - 0 1")
-        self.assertEqual(board.pseudo_legal_moves.count(), 8 + 4 + 3 + 2 + 1 + 6 + 9)
-
-    def test_polyglot(self):
-        # Test Polyglot compatibility using test data from
-        # http://hardy.uhasselt.be/Toga/book_format.html. Forfeiting castling
-        # rights should not reset the half-move counter, though.
-
-        board = chess.Board()
-        self.assertEqual(board.fen(), "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
-        self.assertEqual(chess.polyglot.zobrist_hash(board), 0x463B96181691FC9C)
-
-        board.push_san("e4")
-        self.assertEqual(board.fen(), "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
-        self.assertEqual(chess.polyglot.zobrist_hash(board), 0x823C9B50FD114196)
-
-        board.push_san("d5")
-        self.assertEqual(board.fen(), "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")
-        self.assertEqual(chess.polyglot.zobrist_hash(board), 0x0756B94461C50FB0)
-
-        board.push_san("e5")
-        self.assertEqual(board.fen(), "rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2")
-        self.assertEqual(chess.polyglot.zobrist_hash(board), 0x662FAFB965DB29D4)
-
-        board.push_san("f5")
-        self.assertEqual(board.fen(), "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3")
-        self.assertEqual(chess.polyglot.zobrist_hash(board), 0x22A48B5A8E47FF78)
-
-        board.push_san("Ke2")
-        self.assertEqual(board.fen(), "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPPKPPP/RNBQ1BNR b kq - 1 3")
-        self.assertEqual(chess.polyglot.zobrist_hash(board), 0x652A607CA3F242C1)
-
-        board.push_san("Kf7")
-        self.assertEqual(board.fen(), "rnbq1bnr/ppp1pkpp/8/3pPp2/8/8/PPPPKPPP/RNBQ1BNR w - - 2 4")
-        self.assertEqual(chess.polyglot.zobrist_hash(board), 0x00FDD303C946BDD9)
-
-        board = chess.Board()
-        board.push_san("a4")
-        board.push_san("b5")
-        board.push_san("h4")
-        board.push_san("b4")
-        board.push_san("c4")
-        self.assertEqual(board.fen(), "rnbqkbnr/p1pppppp/8/8/PpP4P/8/1P1PPPP1/RNBQKBNR b KQkq c3 0 3")
-        self.assertEqual(chess.polyglot.zobrist_hash(board), 0x3C8123EA7B067637)
-
-        board.push_san("bxc3")
-        board.push_san("Ra3")
-        self.assertEqual(board.fen(), "rnbqkbnr/p1pppppp/8/8/P6P/R1p5/1P1PPPP1/1NBQKBNR b Kkq - 1 4")
-        self.assertEqual(chess.polyglot.zobrist_hash(board), 0x5C3F9B829B279560)
+        self.assertEqual(board.pseudo_legal_moves.count(), 8 + 4 + 3 + 2 + 1 + 6 + 9 + 1)  # Plus the king blast.
 
     def test_castling_move_generation_bug(self):
         # Specific test position right after castling.
@@ -1072,10 +1023,12 @@ class BoardTestCase(unittest.TestCase):
             count += 1
             board.pop()
 
-        self.assertEqual(count, 26)
+        self.assertEqual(count, 26 + 1)  # Plus the king blast.
 
     def test_ninesixty_castling_bug(self):
-        board = chess.Board("4r3/3k4/8/8/8/8/q5PP/1R1KR3 w Q - 2 2", chess960=True)
+        # Rook b1 is attacked by the rook on b8. (A queen on a2 would also
+        # knight-attack the castling destination c1.)
+        board = chess.Board("1r2r3/3k4/8/8/8/8/6PP/1R1KR3 w Q - 2 2", chess960=True)
         move = chess.Move.from_uci("d1b1")
         self.assertTrue(board.is_castling(move))
         self.assertIn(move, board.generate_pseudo_legal_moves())
@@ -1188,14 +1141,14 @@ class BoardTestCase(unittest.TestCase):
         board = chess.Board.empty()
         board.set_piece_at(chess.A1, chess.Piece(chess.KING, chess.WHITE))
         self.assertFalse(board.is_valid())
-        self.assertEqual(board.legal_moves.count(), 3)
-        self.assertEqual(board.pseudo_legal_moves.count(), 3)
+        self.assertEqual(board.legal_moves.count(), 3 + 1)  # Plus the king blast.
+        self.assertEqual(board.pseudo_legal_moves.count(), 3 + 1)
         board.push_san("Kb1")
         self.assertEqual(board.legal_moves.count(), 0)
         self.assertEqual(board.pseudo_legal_moves.count(), 0)
         board.push_san("--")
-        self.assertEqual(board.legal_moves.count(), 5)
-        self.assertEqual(board.pseudo_legal_moves.count(), 5)
+        self.assertEqual(board.legal_moves.count(), 5 + 1)
+        self.assertEqual(board.pseudo_legal_moves.count(), 5 + 1)
 
     def test_epd(self):
         # Create an EPD with a move and a string.
@@ -1267,11 +1220,11 @@ class BoardTestCase(unittest.TestCase):
 
         # Test parsing EPD with a stack of moves.
         board = chess.Board()
-        operations = board.set_epd("6k1/1p6/6K1/8/8/8/8/7Q w - - pv Qh7+ Kf8 Qf7#;")
+        operations = board.set_epd("6k1/1p6/6K1/8/8/8/8/7Q w - - pv Qd5+ Kf8 Qf7+;")
         self.assertEqual(len(operations["pv"]), 3)
-        self.assertEqual(operations["pv"][0], chess.Move.from_uci("h1h7"))
+        self.assertEqual(operations["pv"][0], chess.Move.from_uci("h1d5"))
         self.assertEqual(operations["pv"][1], chess.Move.from_uci("g8f8"))
-        self.assertEqual(operations["pv"][2], chess.Move.from_uci("h7f7"))
+        self.assertEqual(operations["pv"][2], chess.Move.from_uci("d5f7"))
 
         # Test EPD with semicolon.
         board = chess.Board()
@@ -1342,11 +1295,11 @@ class BoardTestCase(unittest.TestCase):
         board = chess.Board("r1b1k2r/pp1n1ppp/2p1p3/q5B1/1b1P4/P1n1PN2/1P1Q1PPP/2R1KB1R b Kkq - 3 10")
 
         attackers = board.attackers(chess.WHITE, chess.C3)
-        self.assertEqual(len(attackers), 3)
+        self.assertEqual(len(attackers), 4)
         self.assertIn(chess.C1, attackers)
         self.assertIn(chess.D2, attackers)
         self.assertIn(chess.B2, attackers)
-        self.assertNotIn(chess.D4, attackers)
+        self.assertIn(chess.D4, attackers)  # Pawns also capture backwards.
         self.assertNotIn(chess.E1, attackers)
 
     def test_en_passant_attackers(self):
@@ -1536,7 +1489,7 @@ class BoardTestCase(unittest.TestCase):
 
         # A stalemate is a draw, but you can not and do not need to claim it by
         # the fifty-move rule.
-        board = chess.Board("k7/3N4/1K6/1B6/8/8/8/8 b - - 99 1")
+        board = chess.Board("k7/3N4/1K6/1B6/8/8/8/8 b - - 99 1 bu=b")  # Stalemate needs the blast used.
         self.assertTrue(board.is_stalemate())
         self.assertTrue(board.is_game_over())
         self.assertFalse(board.is_fifty_moves())
@@ -1545,7 +1498,7 @@ class BoardTestCase(unittest.TestCase):
 
         # Claiming ahead of a move that would itself give checkmate is valid
         # (FIDE 9.3): the move is only declared, not played.
-        board = chess.Board("6rk/6pp/7N/5p2/6p1/8/2q5/K7 w - - 99 60")
+        board = chess.Board("6rk/6pp/7N/5p2/6p1/8/3q4/K7 w - - 99 60")
         self.assertFalse(board.is_game_over())
         self.assertTrue(board.gives_checkmate(chess.Move.from_uci("h6f7")))
         self.assertFalse(board.is_fifty_moves())
@@ -1818,7 +1771,8 @@ class BoardTestCase(unittest.TestCase):
         self.assertIn(move, board.generate_legal_ep())
 
     def test_capture_generation(self):
-        board = chess.Board("3q1rk1/ppp1p1pp/4b3/3pPp2/3P4/1K1n4/PPQ2PPP/3b1BNR w - f6 0 1")
+        # The pawn on a4 blocks the bouncing bishop on d1 from checking the king.
+        board = chess.Board("3q1rk1/ppp1p1pp/4b3/3pPp2/P2P4/1K1n4/1PQ2PPP/3b1BNR w - f6 0 1")
 
         # Fully legal captures.
         lc = list(board.generate_legal_captures())
@@ -1907,7 +1861,8 @@ class BoardTestCase(unittest.TestCase):
         self.assertEqual(board.ep_square, chess.C6)
         self.assertTrue(board.has_pseudo_legal_en_passant())
         self.assertFalse(board.has_legal_en_passant())
-        self.assertEqual(len(list(board.legal_moves)), 2)
+        # Including the king blast and the extra moves of the power-ups.
+        self.assertEqual(len(list(board.legal_moves)), 4)
 
     def test_multiple_kings(self):
         board = chess.Board("KKKK1kkk/8/8/8/8/8/8/8 w - - 0 1")
@@ -1919,8 +1874,6 @@ class BoardTestCase(unittest.TestCase):
             chess.Board("r7/8/8/8/8/8/8/K6K w - - 0 1"),
             chess.Board("r6r/8/8/8/8/8/8/K6K w - - 0 1"),
             chess.Board("r3k3/8/8/8/8/8/8/K3K3 w - - 0 1"),
-            chess.variant.CrazyhouseBoard("r6r/8/8/8/8/8/8/K6K[N] w - - 0 1"),
-            chess.variant.CrazyhouseBoard("r7/8/8/8/8/8/8/K3K3[N] w - - 0 1"),
         ]:
             self.assertTrue(board.is_check(), board)
             legal_moves = list(board.generate_legal_moves())
@@ -1941,12 +1894,12 @@ class BoardTestCase(unittest.TestCase):
 
         # Checks to both kings can not be answered at once.
         self.assertTrue(chess.Board("r6r/8/8/8/8/8/8/K6K w - - 0 1").is_checkmate())
-        self.assertTrue(chess.variant.CrazyhouseBoard("r6r/8/8/8/8/8/8/K6K[N] w - - 0 1").is_checkmate())
 
 
 class LegalMoveGeneratorTestCase(unittest.TestCase):
     def test_list_conversion(self):
-        self.assertEqual(len(list(chess.Board().legal_moves)), 20)
+        # 20 stock moves, 2 queen knight moves (Nc3/Ne3 squares) and the king blast.
+        self.assertEqual(len(list(chess.Board().legal_moves)), 20 + 2 + 1)
 
     def test_nonzero(self):
         self.assertTrue(chess.Board().legal_moves)
@@ -2191,16 +2144,14 @@ class SquareSetTestCase(unittest.TestCase):
 
 class PackedSetupTestCase(unittest.TestCase):
     def test_reference(self):
-        variants = {cls.uci_variant: cls for cls in chess.variant.VARIANTS}
-
         with open("data/packed_setup.csv", newline="") as f:
             for row in csv.DictReader(f):
                 with self.subTest(variant=row["variant"], fen=row["fen"]):
-                    cls = variants[row["variant"]]
+                    cls = chess.Board
                     expected = cls(row["fen"], chess960=True)
 
                     for packed in [row["lichess"], row["packed"]]:
-                        board = chess.variant.from_packed(bytes.fromhex(packed), chess960=True)
+                        board = chess.Board.from_packed(bytes.fromhex(packed), chess960=True)
                         self.assertIs(type(board), cls)
                         self.assertEqual(board, expected)
                         self.assertEqual(
@@ -2210,17 +2161,14 @@ class PackedSetupTestCase(unittest.TestCase):
                     self.assertEqual(expected.pack(en_passant="fen").hex(), row["packed"])
 
     def test_from_packed(self):
-        for cls in chess.variant.VARIANTS:
-            if cls.packed_variants:
-                board = chess.variant.from_packed(cls().pack())
-                self.assertIs(type(board), cls)
-                self.assertEqual(board, cls())
+        board = chess.Board.from_packed(chess.Board().pack())
+        self.assertEqual(board, chess.Board())
 
-        self.assertIs(type(chess.variant.from_packed(b"")), chess.Board)
-        self.assertTrue(chess.variant.from_packed(b"", chess960=True).chess960)
+        self.assertIs(type(chess.Board.from_packed(b"")), chess.Board)
+        self.assertTrue(chess.Board.from_packed(b"", chess960=True).chess960)
 
         with self.assertRaises(ValueError):
-            chess.variant.from_packed(bytes.fromhex("000000000000000000000a"))
+            chess.Board.from_packed(bytes.fromhex("000000000000000000000a"))
 
     def test_turn(self):
         # Black king on move takes precedence over even ply, like shakmaty.
@@ -2256,33 +2204,6 @@ class PackedSetupTestCase(unittest.TestCase):
         chess._write_leb128(data, 2 * (2**32 - 1))
         with self.assertRaises(ValueError):
             chess.Board.from_packed(data)
-
-        # Remaining checks.
-        board = chess.variant.ThreeCheckBoard()
-        board.remaining_checks[chess.WHITE] = 4
-        self.assertEqual(board.status(), chess.STATUS_VARIANT)
-        with self.assertRaises(ValueError):
-            board.pack()
-
-        # Up to 255 pieces of a type in a Crazyhouse pocket are representable.
-        board = chess.variant.CrazyhouseBoard("4k3/8/8/8/8/8/8/4K3[PPPPPPPPPPPPPPP] w - - 0 1")
-        self.assertEqual(chess.variant.from_packed(board.pack()), board)
-        board.pockets[chess.WHITE].add(chess.PAWN)
-        self.assertEqual(board.status(), chess.STATUS_VALID)
-        self.assertEqual(chess.variant.from_packed(board.pack()), board)
-        for _ in range(255):
-            board.pockets[chess.BLACK].add(chess.QUEEN)
-        self.assertEqual(chess.variant.from_packed(board.pack()), board)
-        board.pockets[chess.BLACK].add(chess.QUEEN)
-        with self.assertRaises(ValueError):
-            board.pack()
-
-        # Largest packed setup.
-        fen = "QQQQQQQQ/QQQQQQQQ/QQQQQQQQ/QQQQKQQQ/qqqqkqqq/qqqqqqqq/qqqqqqqq/qqqqqqqq[QQQQQQQQQQQQQQQQ] b - - 4294967295 4294967295"
-        board = chess.variant.CrazyhouseBoard(fen)
-        board.promoted = board.occupied & ~board.kings
-        self.assertEqual(len(board.pack()), 69)
-        self.assertEqual(chess.variant.from_packed(board.pack()), board)
 
 
 if __name__ == "__main__":

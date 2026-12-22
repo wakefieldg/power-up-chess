@@ -4,7 +4,6 @@ import atheris
 
 with atheris.instrument_imports():
     import chess
-    import chess.variant
 
 
 def key(board: chess.Board) -> tuple[type[chess.Board], str]:
@@ -13,13 +12,13 @@ def key(board: chess.Board) -> tuple[type[chess.Board], str]:
 
 def fuzz(buf: bytes) -> None:
     try:
-        board = chess.variant.from_packed(buf, chess960=True)
+        board = chess.Board.from_packed(buf, chess960=True)
     except ValueError:
         return
 
     board.status()
     repacked = board.pack(en_passant="fen")
-    unpacked = chess.variant.from_packed(repacked, chess960=True)
+    unpacked = chess.Board.from_packed(repacked, chess960=True)
     assert key(unpacked) == key(board), (key(board), key(unpacked))
     assert unpacked.pack(en_passant="fen") == repacked
 

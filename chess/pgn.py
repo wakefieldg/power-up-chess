@@ -1304,11 +1304,8 @@ class Game(GameNode):
             self.headers["FEN"] = fen
             self.headers["SetUp"] = "1"
 
-        if type(setup).aliases[0] == "Standard" and setup.chess960:
+        if setup.chess960:
             self.headers["Variant"] = "Chess960"
-        elif type(setup).aliases[0] != "Standard":
-            self.headers["Variant"] = type(setup).aliases[0]
-            self.headers["FEN"] = fen
         else:
             self.headers.pop("Variant", None)
 
@@ -1403,6 +1400,9 @@ class Game(GameNode):
 HeadersT = TypeVar("HeadersT", bound="Headers")
 
 
+POWERUP_VARIANT_NAMES = ["power-up chess", "powerup chess", "power up chess"]
+
+
 class Headers(MutableMapping[str, str]):
     def __init__(self, data: Mapping[str, str] | Iterable[tuple[str, str]] | None = None, **kwargs: str) -> None:
         self._tag_roster: dict[str, str] = {}
@@ -1422,17 +1422,14 @@ class Headers(MutableMapping[str, str]):
             "fischer random",
         ]
 
-    def is_wild(self) -> bool:
-        # http://www.freechess.org/Help/HelpFiles/wild.html
-        return self.get("Variant", "").lower() in ["wild/0", "wild/1", "wild/2", "wild/3", "wild/4", "wild/5", "wild/6", "wild/7", "wild/8", "wild/8a"]
-
     def variant(self) -> type[chess.Board]:
-        if "Variant" not in self or self.is_chess960() or self.is_wild():
-            return chess.Board
-        else:
-            from chess.variant import find_variant
-
-            return find_variant(self["Variant"])
+        """
+        The board class for this game. Only power-up chess (optionally with
+        Chess960 castling) exists, so any other ``Variant`` tag is an error.
+        """
+        if "Variant" in self and not self.is_chess960() and self["Variant"].lower() not in POWERUP_VARIANT_NAMES:
+            raise ValueError(f"unsupported variant: {self['Variant']!r}")
+        return chess.Board
 
     def board(self) -> chess.Board:
         VariantBoard = self.variant()

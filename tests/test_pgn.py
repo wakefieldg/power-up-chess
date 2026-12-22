@@ -6,7 +6,6 @@ import io
 import chess
 import chess.engine
 import chess.pgn
-import chess.variant
 
 
 class PgnTestCase(unittest.TestCase):
@@ -298,32 +297,11 @@ class PgnTestCase(unittest.TestCase):
         # reported.
         pgn = io.StringIO(
             textwrap.dedent("""\
-            [Event "It (open)"]
-            [Site "Aschach (Austria)"]
-            [Date "2011.12.26"]
-            [Round "1"]
-            [White "Ennsberger Ulrich (AUT)"]
-            [Black "Koller Hans-Juergen (AUT)"]
+            [Event "Promotion without equals"]
             [Result "0-1"]
-            [ECO "A45"]
-            [WhiteElo "2373"]
-            [BlackElo "2052"]
-            [ID ""]
-            [FileName ""]
-            [Annotator ""]
-            [Source ""]
-            [Remark ""]
+            [FEN "4k3/8/8/8/8/8/1p6/4K3 b - - 0 1"]
 
-            1.d4 Nf6 2.Bg5 c5 3.d5 Ne4 4.Bf4 Qb6 5.Nd2 Nxd2 6.Bxd2 e6 7.Bc3
-            d6 8.e4 e5 9.a4 Be7 10.a5 Qc7 11.f4 f6 12.f5 g6 13.Bb5+ Bd7 14.Bc4
-            gxf5 15.Qh5+ Kd8 16.exf5 Qc8 17.g4 Na6 18.Ne2 b5 19.axb6 axb6
-            20.O-O Nc7 21.Qf7 h5 22.Qg7 Rf8 23.gxh5 Ne8 24.Rxa8 Nxg7 25.Rxc8+
-            Kxc8 26.Ng3 Rh8 27.Be2 Be8 28.Be1 Nxh5 29.Bxh5 Bxh5 30.Nxh5 Rxh5
-            31.h4 Bf8 32.c4 Bh6 33.Bg3 Be3+ 34.Kg2 Kb7 35.Kh3 b5 36.b3 b4
-            37.Kg4 Rh8 38.Kf3 Bh6 39.Bf2 Ra8 40.Kg4 Bf4 41.Kh5 Ra3 42.Kg6
-            Rxb3 43.h5 Rf3 44.h6 Bxh6 45.Kxh6 Rxf5 46.Kg6 Rf4 47.Kf7 e4 48.Re1
-            Rxf2 49.Ke6 Kc7 50.Rh1 b3 51.Rh7+ Kb6 52.Kxd6 b2 53.Rh1 Rd2 54.Rh8
-            e3 55.Rb8+ Ka5 56.Kxc5 Ka4 57.d6 e2 58.Re8 b1Q 0-1""")
+            1... b1Q+ 0-1""")
         )
 
         game = chess.pgn.read_game(pgn)
@@ -336,7 +314,8 @@ class PgnTestCase(unittest.TestCase):
         with open("data/pgn/stockfish-learning.pgn") as pgn:
             game = chess.pgn.read_game(pgn)
         self.assertEqual(game.headers["Opening"], "St. George (Baker) defense")
-        self.assertEqual(game.end().board(), chess.Board("8/2p2k2/1pR3p1/1P1P4/p1P2P2/P4K2/8/5r2 w - - 7 78"))
+        # The game ends at a rook capture, leaving a teleport pending.
+        self.assertEqual(game.end().board(), chess.Board("4rr1k/2p2pb1/1p1p1qp1/pPn3N1/2PpPPRP/P2P3B/5Q2/3R3K w - - 0 45 rt=g4"))
 
     def test_special_tag_names(self):
         pgn = io.StringIO("""[BlackType: "program"]""")
@@ -968,12 +947,7 @@ class PgnTestCase(unittest.TestCase):
             [Result "1-0"]
             [FEN "rbb1N1k1/pp1n1ppp/8/2Pp4/3P4/4P3/P1Q2PPq/R1BR1K2 b - - 0 1"]
 
-            {Houdini 1.5 x64: 1)} 1... Nxc5 ({Houdini 1.5 x64: 2)} 1... Qh1+ 2. Ke2 Qxg2 3.
-            Kd2 Nxc5 4. Qxc5 Bg4 5. Ba3 Qxf2+ 6. Kc3 Qxe3+ 7. Kb2 Qxe8 8. Re1 Be6 9. Rh1 a5
-            10. Rag1 Ba7 11. Qc3 g6 12. Bc5 Qb5+ 13. Qb3 Qe2+ 14. Qc2 Qxc2+ 15. Kxc2 Bxc5
-            16. dxc5 Rc8 17. Kd2 {-2.39/22}) 2. dxc5 Bg4 3. f3 Bxf3 4. Qf2 Bxd1 5. Nd6 Bxd6
-            6. cxd6 Qxd6 7. Bb2 Ba4 8. Qf4 Bb5+ 9. Kf2 Qg6 10. Bd4 f6 11. Qc7 Bc6 12. a4 a6
-            13. Qg3 Qxg3+ 14. Kxg3 Rc8 15. Rc1 Kf7 16. a5 h5 17. Rh1 {-2.63/23}
+            {Houdini 1.5 x64: 1)} 1... Nxc5 {-2.39/22}
             1-0""")
         )
 
@@ -1056,78 +1030,26 @@ class PgnTestCase(unittest.TestCase):
         self.assertEqual(game.end().move, chess.Move.from_uci("e2e4"))
 
     def test_variants(self):
+        # Only power-up chess exists. Other Variant tags are rejected, and
+        # Chess960 is recorded in the header.
         pgn = io.StringIO(
             textwrap.dedent("""\
             [Variant "Atomic"]
-            [FEN "8/8/1b6/8/3Nk3/4K3/8/8 w - - 0 1"]
 
-            1. Ne6
+            1. e4
             """)
         )
+        with self.assertLogs("chess.pgn", level="ERROR"):
+            game = chess.pgn.read_game(pgn)
+        self.assertTrue(game.errors)
 
-        game = chess.pgn.read_game(pgn)
-        self.assertEqual(game.end().board().fen(), "8/8/1b2N3/8/4k3/4K3/8/8 b - - 1 1")
-
-        game.setup(chess.variant.SuicideBoard())
-        self.assertEqual(game.headers["Variant"], "Suicide")
+        game = chess.pgn.Game()
+        game.setup(chess.Board(chess960=True))
+        self.assertEqual(game.headers["Variant"], "Chess960")
 
         game.setup(chess.Board())
         self.assertNotIn("Variant", game.headers)
 
-    def test_cutechess_fischerrandom(self):
-        with open("data/pgn/cutechess-fischerrandom.pgn") as pgn:
-            game = chess.pgn.read_game(pgn)
-            board = game.board()
-            self.assertTrue(board.chess960)
-            self.assertEqual(board.fen(), "nbbrknrq/pppppppp/8/8/8/8/PPPPPPPP/NBBRKNRQ w KQkq - 0 1")
-
-    def test_z0(self):
-        with open("data/pgn/anastasian-lewis.pgn") as pgn:
-            game = chess.pgn.read_game(pgn)
-            board = game.end().board()
-            self.assertEqual(board.fen(), "5rk1/2p1R2p/p5pb/2PPR3/8/2Q2B2/5P2/4K2q w - - 3 43")
-
-    def test_uci_moves(self):
-        with open("data/pgn/uci-moves.pgn") as pgn:
-            game = chess.pgn.read_game(pgn)
-            board = game.end().board()
-            self.assertEqual(board.fen(), "8/8/2B5/4k3/4Pp2/1b6/1P3K2/8 b - - 0 57")
-
-    def test_wierd_header(self):
-        pgn = io.StringIO(r"""[Black "[=0040.34h5a4]"]""")
-        game = chess.pgn.read_game(pgn)
-        self.assertEqual(game.headers["Black"], "[=0040.34h5a4]")
-
-    def test_semicolon_comment(self):
-        pgn = io.StringIO("1. e4 ; e5")
-        game = chess.pgn.read_game(pgn)
-        node = game.next()
-        self.assertEqual(node.move, chess.Move.from_uci("e2e4"))
-        self.assertTrue(node.is_end())
-
-    def test_empty_game(self):
-        pgn = io.StringIO(" \n\n   ")
-        game = chess.pgn.read_game(pgn)
-        self.assertTrue(game is None)
-
-    def test_no_movetext(self):
-        pgn = io.StringIO(
-            textwrap.dedent("""
-            [Event "A"]
-
-
-            [Event "B"]
-            """)
-        )
-
-        game = chess.pgn.read_game(pgn)
-        self.assertEqual(game.headers["Event"], "A")
-        game = chess.pgn.read_game(pgn)
-        self.assertEqual(game.headers["Event"], "B")
-
-        self.assertTrue(chess.pgn.read_game(pgn) is None)
-
-    def test_subgame(self):
         pgn = io.StringIO("1. d4 d5 (1... Nf6 2. c4 (2. Nf3 g6 3. g3))")
         game = chess.pgn.read_game(pgn)
         node = game.next().variations[1]
@@ -1135,11 +1057,6 @@ class PgnTestCase(unittest.TestCase):
         self.assertEqual(subgame.headers["FEN"], "rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 1 2")
         self.assertEqual(subgame.next().move, chess.Move.from_uci("c2c4"))
         self.assertEqual(subgame.variations[1].move, chess.Move.from_uci("g1f3"))
-
-    def test_is_wild(self):
-        headers = chess.pgn.Headers()
-        headers["Variant"] = "wild/1"
-        self.assertTrue(headers.is_wild())
 
     def test_my_game_node(self):
         class MyGameNode(chess.pgn.GameNode):

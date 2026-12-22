@@ -12,9 +12,17 @@ python-chess: a chess library for Python
 Introduction
 ------------
 
-python-chess is a chess library for Python, with move generation,
-move validation, and support for common formats. This is the Scholar's mate in
-python-chess:
+Power-Up Chess is a standalone chess game built on a fork of python-chess. The
+rules engine is the :class:`chess.Board` class, which always plays power-up
+chess. See ``spec.md`` for the full rules:
+
+* Pawns also capture diagonally backwards.
+* Bishops bounce off the board edges.
+* Queens also move like knights.
+* Once per game, each side can blast: the king removes every adjacent piece.
+* After a rook capture, the rook may teleport next to its own queen (or king).
+* After a knight capture, the knight may keep jumping by capturing again, unless
+  the capture gave check.
 
 .. code:: python
 
@@ -22,8 +30,8 @@ python-chess:
 
     >>> board = chess.Board()
 
-    >>> board.legal_moves  # doctest: +ELLIPSIS
-    <LegalMoveGenerator at ... (Nh3, Nf3, Nc3, Na3, h3, g3, f3, e3, d3, c3, ...)>
+    >>> len(list(board.legal_moves))  # 20 normal moves, 2 queen jumps, 1 blast
+    23
     >>> chess.Move.from_uci("a8a1") in board.legal_moves
     False
 
@@ -39,14 +47,13 @@ python-chess:
     Move.from_uci('f1c4')
     >>> board.push_san("Nf6")
     Move.from_uci('g8f6')
+
+    >>> # Black's queen can recapture on f7 with a knight move, so this is
+    >>> # not scholar's mate in power-up chess.
     >>> board.push_san("Qxf7")
     Move.from_uci('h5f7')
-
     >>> board.is_checkmate()
-    True
-
-    >>> board
-    Board('r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4')
+    False
 
 Installing
 ----------
@@ -63,12 +70,7 @@ Requires Python 3.11+. Download and install the latest release:
 
 * `Core <https://python-chess.readthedocs.io/en/stable/core.html>`_
 * `PGN parsing and writing <https://python-chess.readthedocs.io/en/stable/pgn.html>`_
-* `Polyglot opening book reading <https://python-chess.readthedocs.io/en/stable/polyglot.html>`_
-* `Gaviota endgame tablebase probing <https://python-chess.readthedocs.io/en/stable/gaviota.html>`_
-* `Syzygy endgame tablebase probing <https://python-chess.readthedocs.io/en/stable/syzygy.html>`_
-* `ChessTB endgame tablebase probing <https://python-chess.readthedocs.io/en/stable/chesstb.html>`_
 * `UCI/XBoard engine communication <https://python-chess.readthedocs.io/en/stable/engine.html>`_
-* `Variants <https://python-chess.readthedocs.io/en/stable/variant.html>`_
 * `Changelog <https://github.com/niklasf/python-chess/blob/main/CHANGELOG.md>`_
 
 Features
@@ -85,10 +87,6 @@ Features
 
   .. image:: https://backscattering.de/web-boardimage/board.png?fen=r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR&lastmove=h5f7&check=e8
       :alt: r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR
-
-* Chess variants: Standard, Chess960, Suicide, Giveaway, Atomic,
-  King of the Hill, Racing Kings, Horde, Three-check, Crazyhouse.
-  `Variant docs <https://python-chess.readthedocs.io/en/stable/variant.html>`_.
 
 * Make and unmake moves.
 
@@ -212,24 +210,6 @@ Features
 
 * Detects `absolute pins and their directions <https://python-chess.readthedocs.io/en/stable/core.html#chess.Board.pin>`_.
 
-* Reads Polyglot opening books.
-  `Docs <https://python-chess.readthedocs.io/en/stable/polyglot.html>`__.
-
-  .. code:: python
-
-      >>> import chess.polyglot
-
-      >>> book = chess.polyglot.open_reader("data/polyglot/performance.bin")
-
-      >>> board = chess.Board()
-      >>> main_entry = book.find(board)
-      >>> main_entry.move
-      Move.from_uci('e2e4')
-      >>> main_entry.weight
-      1
-
-      >>> book.close()
-
 * Reads and writes PGNs. Supports headers, comments, NAGs and a tree of
   variations.
   `Docs <https://python-chess.readthedocs.io/en/stable/pgn.html>`__.
@@ -247,52 +227,10 @@ Features
       'Bordais'
 
       >>> first_game.mainline()  # doctest: +ELLIPSIS
-      <Mainline at ... (1. e4 c5 2. c4 Nc6 3. Ne2 Nf6 4. Nbc3 Nb4 5. g3 Nd3#)>
+      <Mainline at ... (1. e4 c5 2. c4 Nc6 3. Ne2 Nf6 4. Nbc3 Nb4 5. g3 Nd3+)>
 
       >>> first_game.headers["Result"]
       '0-1'
-
-* Probe Gaviota endgame tablebases (DTM, WDL).
-  `Docs <https://python-chess.readthedocs.io/en/stable/gaviota.html>`__.
-
-* Probe Syzygy endgame tablebases (DTZ, WDL).
-  `Docs <https://python-chess.readthedocs.io/en/stable/syzygy.html>`__.
-
-  .. code:: python
-
-      >>> import chess.syzygy
-
-      >>> tablebase = chess.syzygy.open_tablebase("data/syzygy/regular")
-
-      >>> # Black to move is losing in 53 half moves (distance to zero) in this
-      >>> # KNBvK endgame.
-      >>> board = chess.Board("8/2K5/4B3/3N4/8/8/4k3/8 b - - 0 1")
-      >>> tablebase.probe_dtz(board)
-      -53
-
-      >>> tablebase.close()
-
-* Probe ChessTB endgame tablebases (WDL, DTZ, DTC, DTM, DTM50).
-  `Docs <https://python-chess.readthedocs.io/en/stable/chesstb.html>`__.
-
-  .. code:: python
-
-      >>> import chess.chesstb
-
-      >>> tablebase = chess.chesstb.open_tablebase("data/chesstb")
-
-      >>> # White mates in 19 half moves in this KQvK endgame.
-      >>> board = chess.Board("8/8/8/5k2/8/8/1Q6/K7 w - - 0 1")
-      >>> tablebase.probe_dtm(board)
-      19
-
-      >>> # This KPvK win still owes 4 pawn pushes, the next zeroing move
-      >>> # 23 half moves away.
-      >>> board = chess.Board("8/8/8/k7/8/8/K4P2/8 w - - 0 1")
-      >>> tablebase.probe_dtc(board)
-      (4, 23)
-
-      >>> tablebase.close()
 
 * Communicate with UCI/XBoard engines. Based on ``asyncio``.
   `Docs <https://python-chess.readthedocs.io/en/stable/engine.html>`__.
@@ -349,13 +287,6 @@ Thanks to the Stockfish authors and thanks to Sam Tannous for publishing his
 approach to `avoid rotated bitboards with direct lookup (PDF) <http://arxiv.org/pdf/0704.3773.pdf>`_
 alongside his GPL2+ engine `Shatranj <https://github.com/stannous/shatranj>`_.
 Some move generation ideas are taken from these sources.
-
-Thanks to Bojun Guo for contributing the
-`ChessTB <https://noobpwnftw.github.io/chesstb/>`_ probing code.
-
-Thanks to Ronald de Man for his
-`Syzygy endgame tablebases <https://github.com/syzygy1/tb>`_.
-The probing code in python-chess is very directly ported from his C probing code.
 
 Thanks to `Kristian Glass <https://github.com/doismellburning>`_ for
 transferring the namespace ``chess`` on PyPI.

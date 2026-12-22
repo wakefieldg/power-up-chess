@@ -9,7 +9,7 @@ authors = [{ name = "Niklas Fiekas", email = "niklas.fiekas@backscattering.de" }
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE.txt"]
 requires-python = ">=3.11"
-keywords = ["chess", "fen", "epd", "pgn", "polyglot", "syzygy", "chesstb", "gaviota", "uci", "xboard"]
+keywords = ["chess", "fen", "epd", "pgn", "uci", "xboard", "power-up"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",

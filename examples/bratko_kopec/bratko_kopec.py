@@ -10,7 +10,6 @@ import typing
 
 import chess
 import chess.engine
-import chess.variant
 
 
 def parse_epd(epd: str, VariantBoard: type[chess.Board]) -> tuple[chess.Board, str, list[chess.Move], list[chess.Move]]:
@@ -92,7 +91,6 @@ async def main() -> None:
     engine_group.add_argument("-x", "--xboard", help="The XBoard engine under test.")
 
     parser.add_argument("epd", nargs="+", help="EPD test suite(s).")
-    parser.add_argument("-v", "--variant", default="standard", help="Use a non-standard chess variant.")
     parser.add_argument("-t", "--threads", default=1, type=int, help="Threads for use by the UCI engine.")
     parser.add_argument("-m", "--movetime", default=1.0, type=float, help="Time to move in seconds.")
     parser.add_argument(
@@ -111,8 +109,7 @@ async def main() -> None:
     # Configure logger.
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.WARNING)
 
-    # Find variant.
-    VariantBoard = chess.variant.find_variant(args.variant)
+    VariantBoard = chess.Board
 
     # Open and configure engine.
     engine: chess.engine.Protocol

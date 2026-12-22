@@ -15,7 +15,6 @@ from typing import TextIO
 from collections.abc import Callable, Iterator
 
 import chess
-import chess.variant
 
 
 def perft(depth: int, board: chess.Board) -> int:
@@ -117,11 +116,10 @@ if __name__ == "__main__":
     parser.add_argument("perft", nargs="+", help="Perft test suite(s)")
     parser.add_argument("--max-depth", type=int, help="Skip deeper perft tests")
     parser.add_argument("--max-nodes", type=int, default=1000000, help="Skip larger perft tests. Defaults to 1000000")
-    parser.add_argument("-v", "--variant", default="standard", help="Use a non-standard chess variant")
     parser.add_argument("-t", "--threads", type=int, help="Number of threads")
 
     args = parser.parse_args()
-    VariantBoard = chess.variant.find_variant(args.variant)
+    VariantBoard = chess.Board
 
     if args.threads == 1:
         perft_f = perft
