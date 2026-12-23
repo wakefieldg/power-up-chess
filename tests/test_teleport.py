@@ -1,6 +1,6 @@
 import unittest
 
-import chess
+import powerup_chess as chess
 
 
 class RookTeleportTestCase(unittest.TestCase):

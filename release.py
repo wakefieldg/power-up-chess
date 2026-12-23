@@ -2,7 +2,7 @@
 # Helper script to create and publish a new python-chess release.
 
 import os
-import chess
+import powerup_chess as chess
 import sys
 import subprocess
 

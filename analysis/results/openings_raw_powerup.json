@@ -1,0 +1,46 @@
+{
+ "engine": "powerup",
+ "mode": "raw",
+ "levels": [
+  {
+   "turns": 1,
+   "leaves": 23,
+   "distinct": 23,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 0.0
+  },
+  {
+   "turns": 2,
+   "leaves": 528,
+   "distinct": 528,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 0.0
+  },
+  {
+   "turns": 3,
+   "leaves": 14392,
+   "distinct": 8904,
+   "distinct_mates": 0,
+   "multi_ply_turns": 45,
+   "seconds": 0.2
+  },
+  {
+   "turns": 4,
+   "leaves": 238079,
+   "distinct": 149528,
+   "distinct_mates": 20,
+   "multi_ply_turns": 1814,
+   "seconds": 2.6
+  },
+  {
+   "turns": 5,
+   "leaves": 4613318,
+   "distinct": 2095471,
+   "distinct_mates": 460,
+   "multi_ply_turns": 63841,
+   "seconds": 31.4
+  }
+ ]
+}

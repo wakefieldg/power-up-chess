@@ -1,6 +1,6 @@
 import unittest
 
-import chess
+import powerup_chess as chess
 
 
 KNIGHT_JUMPS_D4 = {"b3", "b5", "c2", "c6", "e2", "e6", "f3", "f5"}

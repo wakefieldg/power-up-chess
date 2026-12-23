@@ -8,12 +8,12 @@ import logging
 import re
 import typing
 
-import chess
-import chess.engine
+import powerup_chess as chess
+import powerup_chess.engine
 
 from typing import Any, Generic, Literal, Self, TextIO, TypeVar
 from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
-from chess import Color, Square
+from powerup_chess import Color, Square
 
 if typing.TYPE_CHECKING:
     from typing_extensions import override
@@ -470,7 +470,8 @@ class Comment:
     ``[%eval ...]``, ``[%clk ...]``, ``[%emt ...]``, ``[%csl ...]``, and
     ``[%cal ...]``.
 
-    >>> import chess.pgn
+    >>> import powerup_chess as chess
+    >>> import powerup_chess.pgn
     >>>
     >>> comment = chess.pgn.Comment.from_pgn("[%eval -0.50] [%clk 0:01:23] Black is slightly worse [%cal Rd1d4]")
     >>> comment.text
@@ -1247,7 +1248,8 @@ class Game(GameNode):
     A mapping of headers. By default, the following 7 headers are provided
     (Seven Tag Roster):
 
-    >>> import chess.pgn
+    >>> import powerup_chess as chess
+    >>> import powerup_chess.pgn
     >>>
     >>> game = chess.pgn.Game()
     >>> game.headers
@@ -1712,10 +1714,11 @@ class GameBuilder(BaseVisitor[GameT]):
 
         You can silence the log and handle errors yourself after parsing:
 
-        >>> import chess.pgn
+        >>> import powerup_chess as chess
+        >>> import powerup_chess.pgn
         >>> import logging
         >>>
-        >>> logging.getLogger("chess.pgn").setLevel(logging.CRITICAL)
+        >>> logging.getLogger("powerup_chess.pgn").setLevel(logging.CRITICAL)
         >>>
         >>> pgn = open("data/pgn/kasparov-deep-blue-1997.pgn")
         >>>
@@ -1725,7 +1728,8 @@ class GameBuilder(BaseVisitor[GameT]):
 
         You can also override this method to hook into error handling:
 
-        >>> import chess.pgn
+        >>> import powerup_chess as chess
+        >>> import powerup_chess.pgn
         >>>
         >>> class MyGameBuilder(chess.pgn.GameBuilder):
         ...     def handle_error(self, error: Exception) -> None:
@@ -1921,7 +1925,8 @@ class StringExporter(StringExporterMixin, BaseVisitor[str]):
     """
     Allows exporting a game as a string.
 
-    >>> import chess.pgn
+    >>> import powerup_chess as chess
+    >>> import powerup_chess.pgn
     >>>
     >>> game = chess.pgn.Game()
     >>>
@@ -1954,7 +1959,8 @@ class FileExporter(StringExporterMixin, BaseVisitor[int]):
     There will always be a blank line after each game. Handling encodings is up
     to the caller.
 
-    >>> import chess.pgn
+    >>> import powerup_chess as chess
+    >>> import powerup_chess.pgn
     >>>
     >>> game = chess.pgn.Game()
     >>>
@@ -2003,7 +2009,8 @@ def read_game(handle: TextIO, *, Visitor: Any = GameBuilder) -> Any:
     """
     Reads a game from a file opened in text mode.
 
-    >>> import chess.pgn
+    >>> import powerup_chess as chess
+    >>> import powerup_chess.pgn
     >>>
     >>> pgn = open("data/pgn/kasparov-deep-blue-1997.pgn")
     >>>
@@ -2275,7 +2282,8 @@ def read_headers(handle: TextIO) -> Headers | None:
 
     This example scans for the first game with Kasparov as the white player.
 
-    >>> import chess.pgn
+    >>> import powerup_chess as chess
+    >>> import powerup_chess.pgn
     >>>
     >>> pgn = open("data/pgn/kasparov-deep-blue-1997.pgn")
     >>>

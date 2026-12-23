@@ -26,7 +26,7 @@ chess. See ``spec.md`` for the full rules:
 
 .. code:: python
 
-    >>> import chess
+    >>> import powerup_chess as chess
 
     >>> board = chess.Board()
 
@@ -216,7 +216,7 @@ Features
 
   .. code:: python
 
-      >>> import chess.pgn
+      >>> import powerup_chess.pgn
 
       >>> with open("data/pgn/molinari-bordais-1979.pgn") as pgn:
       ...     first_game = chess.pgn.read_game(pgn)
@@ -237,7 +237,7 @@ Features
 
   .. code:: python
 
-      >>> import chess.engine
+      >>> import powerup_chess.engine
 
       >>> engine = chess.engine.SimpleEngine.popen_uci("/usr/bin/stockfish")  # doctest: +SKIP
 

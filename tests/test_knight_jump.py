@@ -1,6 +1,6 @@
 import unittest
 
-import chess
+import powerup_chess as chess
 
 
 # White Nd4 can chain captures: Nxc6, Nxa7, Nxb5.

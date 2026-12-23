@@ -3,9 +3,9 @@ import textwrap
 import unittest
 import io
 
-import chess
-import chess.engine
-import chess.pgn
+import powerup_chess as chess
+import powerup_chess.engine
+import powerup_chess.pgn
 
 
 class PgnTestCase(unittest.TestCase):
@@ -1039,7 +1039,7 @@ class PgnTestCase(unittest.TestCase):
             1. e4
             """)
         )
-        with self.assertLogs("chess.pgn", level="ERROR"):
+        with self.assertLogs("powerup_chess.pgn", level="ERROR"):
             game = chess.pgn.read_game(pgn)
         self.assertTrue(game.errors)
 

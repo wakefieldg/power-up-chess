@@ -1,17 +1,17 @@
 import sys
 import os
 
-# Import the chess module.
+# Import the powerup_chess package.
 sys.path.insert(0, os.path.abspath(".."))
-import chess
+import powerup_chess as chess
 
 # Do not resolve these.
 autodoc_type_aliases = {
-    "Square": "chess.Square",
-    "Color": "chess.Color",
-    "PieceType": "chess.PieceType",
-    "Bitboard": "chess.Bitboard",
-    "IntoSquareSet": "chess.IntoSquareSet",
+    "Square": "powerup_chess.Square",
+    "Color": "powerup_chess.Color",
+    "PieceType": "powerup_chess.PieceType",
+    "Bitboard": "powerup_chess.Bitboard",
+    "IntoSquareSet": "powerup_chess.IntoSquareSet",
 }
 
 # Autodoc.

@@ -3,7 +3,7 @@ import sys
 import atheris
 
 with atheris.instrument_imports():
-    import chess
+    import powerup_chess as chess
 
 
 def fuzz(buf: bytes) -> None:

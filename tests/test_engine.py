@@ -3,8 +3,8 @@ import logging
 import tempfile
 import unittest
 
-import chess
-import chess.engine
+import powerup_chess as chess
+import powerup_chess.engine
 
 from tests.helpers import catchAndSkip
 

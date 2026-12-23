@@ -1,8 +1,8 @@
 import unittest
 
-import chess
-import chess.pgn
-import chess.svg
+import powerup_chess as chess
+import powerup_chess.pgn
+import powerup_chess.svg
 
 
 class SvgTestCase(unittest.TestCase):

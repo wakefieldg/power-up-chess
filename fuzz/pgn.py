@@ -5,11 +5,12 @@ import sys
 import atheris
 
 with atheris.instrument_imports():
-    import chess.pgn
+    import powerup_chess as chess
+    import powerup_chess.pgn
 
 
 # The default parser logs errors for syntax errors.
-logging.getLogger("chess.pgn").setLevel(logging.CRITICAL)
+logging.getLogger("powerup_chess.pgn").setLevel(logging.CRITICAL)
 
 
 def fuzz(buf: bytes) -> None:

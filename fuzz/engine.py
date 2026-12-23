@@ -7,10 +7,11 @@ from typing import Self
 import atheris
 
 with atheris.instrument_imports():
-    import chess.engine
+    import powerup_chess as chess
+    import powerup_chess.engine
 
 
-logging.getLogger("chess.engine").setLevel(logging.CRITICAL)
+logging.getLogger("powerup_chess.engine").setLevel(logging.CRITICAL)
 
 
 def fuzz(buf: bytes) -> None:

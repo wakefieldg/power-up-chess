@@ -8,8 +8,8 @@ import logging
 import typing
 
 
-import chess
-import chess.engine
+import powerup_chess as chess
+import powerup_chess.engine
 
 
 def parse_epd(epd: str, VariantBoard: type[chess.Board]) -> tuple[chess.Board, str, list[chess.Move], list[chess.Move]]:

@@ -19,9 +19,9 @@ import time
 import typing
 import re
 
-import chess
+import powerup_chess as chess
 
-from chess import Color
+from powerup_chess import Color
 from types import TracebackType
 from typing import Any, Generic, Literal, Self, TypeAlias, TypedDict, TypeVar
 from collections.abc import Callable, Coroutine, Generator, Iterable, Iterator, Mapping, MutableMapping
@@ -403,7 +403,7 @@ class Score(abc.ABC):
 
     There is a total order defined on centi-pawn and mate scores.
 
-    >>> from chess.engine import Cp, Mate, MateGiven
+    >>> from powerup_chess.engine import Cp, Mate, MateGiven
     >>>
     >>> Mate(-0) < Mate(-1) < Cp(-50) < Cp(200) < Mate(4) < Mate(1) < MateGiven
     True

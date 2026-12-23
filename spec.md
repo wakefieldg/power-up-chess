@@ -4,27 +4,33 @@
 
 Power-Up Chess is a **standalone game** whose rules engine started as a fork of
 **python-chess** (upstream: `niklasf/python-chess`, author Niklas Fiekas) at
-version **2.0.0** (`chess/__version__ = "2.0.0"`, last upstream commit
+version **2.0.0** (`powerup_chess.__version__ = "2.0.0"`, last upstream commit
 `0ae24c07`). It is not a chess variant host: stock chess and the other
 variants are not supported.
 
+The rules package was renamed from `chess` to **`powerup_chess`**
+(distribution name `powerup-chess`), so it can never be confused with, or
+shadowed by, an installed python-chess. Import it as
+`import powerup_chess` (inside the package and in tests the idiom
+`import powerup_chess as chess` keeps the inherited code readable).
+
 What remains of the library:
 
-- `chess/__init__.py` — the rules: board, move generation, legality,
+- `powerup_chess/__init__.py` — the rules: board, move generation, legality,
   FEN/SAN/UCI. All power-ups live here.
-- `chess/pgn.py` — PGN reading/writing (uses `Board`; only power-up chess and
+- `powerup_chess/pgn.py` — PGN reading/writing (uses `Board`; only power-up chess and
   Chess960 `Variant` tags are accepted, anything else is a parse error).
-- `chess/svg.py` — board rendering.
-- `chess/engine.py` — the UCI/XBoard protocol client. Kept deliberately,
+- `powerup_chess/svg.py` — board rendering.
+- `powerup_chess/engine.py` — the UCI/XBoard protocol client. Kept deliberately,
   untouched, as the starting point for a future local engine. It still speaks
   stock chess (no power-up awareness), and still reads the `uci_variant` /
   `xboard_variant` class attributes of `Board`.
-- `minimal_web_gui.py` — a minimal playable GUI (section 2.6).
+- `minimal_web_gui.py` — a minimal playable GUI (section 2.7).
 - `tests/`, `examples/`, `fuzz/`, `docs/`, `python-chess-stub/`, packaging.
 
 Removed (they only made sense for stock chess or for variants; recoverable
-from git history): `chess/syzygy.py`, `chess/gaviota.py`, `chess/chesstb.py`,
-`chess/polyglot.py`, `chess/variant.py`, their tests, docs and `data/`
+from git history, under the old `chess/` name): `syzygy.py`, `gaviota.py`, `chesstb.py`,
+`polyglot.py`, `variant.py`, their tests, docs and `data/`
 files (tablebases, opening books, suicide EPDs, variant PGNs), and the
 variant hooks in `Board` (`is_variant_end/loss/win/draw`, `STATUS_VARIANT`,
 `Termination.VARIANT_*`).
@@ -52,9 +58,50 @@ their own files: `tests/test_blast.py`, `tests/test_teleport.py`,
 `tests/test_queen_knight.py`, `tests/test_knight_jump.py`. The inherited tests in `test_core.py` and
 `test_pgn.py` have been adapted to the new rules (see section 5).
 
+## 1a. Repository layout and dependency rule
+
+The repo is one project with separate layers. Each layer is a top-level
+directory (a Python package where it is Python):
+
+| Layer | Directory | What it is |
+|---|---|---|
+| Rules | `powerup_chess/` | The reference rules (board, move generation, FEN/SAN/UCI, PGN, SVG). Pure Python, stdlib only. |
+| Engine | `engine/` | The C port of the rules and of the bot search (`libpup.so`, `pupc`), the ctypes wrapper `engine/pup.py`, endgame tables. |
+| Bots | `bots/` | The players (`make_bot`, `Searcher`, `evaluate`, `is_pending`). Uses the C engine for power-up boards. |
+| Analysis | `analysis/` | Research scripts and reports (perft, stats, openings), power-up vs stock python-chess. |
+| GUIs / server / web | `minimal_web_gui.py`; later `server/`, `web/` | Anything a player interacts with. |
+
+**Dependency rule: imports point one way only.**
+
+```
+powerup_chess  <-  engine  <-  bots  <-  analysis
+                                     <-  GUIs / server / web
+```
+
+- A layer may import the layers to its left, never one to its right.
+  `analysis` and the GUIs are sibling branches: neither imports the other.
+  Something both need (as `is_pending` was) moves down into `bots/` or
+  `powerup_chess/`.
+- Only `analysis/` may import stock python-chess (`chess`), the fork-point
+  snapshot extracted into `analysis/_stock/`.
+- Test and verification scripts live with the highest layer they exercise
+  and follow the same rule. For example, the C-vs-Python *search* check
+  needs the bots' reference `Searcher`, so it is `bots/tests/verify_search.py`,
+  not an engine test. `engine/tests/verify_movegen.py` checks only the rules.
+- Across the boundaries, positions travel as extended FEN (`bu=`/`rt=`/`kj=`)
+  and moves as UCI strings (`engine/pup.py` already works this way). Future
+  clients (WASM build, web server, browser) should use the same interface.
+- `tests/test_layering.py` enforces the rule by parsing every Python file's
+  imports. It runs with the normal test suite, so a violation fails the
+  build. Adding a layer (e.g. `server/`) means adding it there.
+
+Run scripts from the repo root with `PYTHONPATH=.` (or let the script insert
+the repo root itself, as the verification scripts and `analysis/common.py` do)
+so that `powerup_chess`, `engine` and `bots` all import as top-level packages.
+
 ## 2. Power-up rules
 
-All three modifications live in `Board` / `BaseBoard` in `chess/__init__.py`.
+All three modifications live in `Board` / `BaseBoard` in `powerup_chess/__init__.py`.
 
 ### 2.1 Backward pawn captures
 
@@ -65,7 +112,7 @@ black).
 **Change:** pawns capture diagonally forward *and backward*. A pawn's capture
 attack set is now symmetric for both colors:
 - new bitboard table `BB_PAWN_CAPTURES[square] = _step_attacks(sq, [-7, -9, 7, 9])`
-  (`chess/__init__.py:754`);
+  (`powerup_chess/__init__.py:754`);
 - `BaseBoard.attacks_mask()` for pawns returns `BB_PAWN_CAPTURES[square]`
   instead of `BB_PAWN_ATTACKS[color][square]`;
 - `BaseBoard.attackers_mask()` uses `BB_PAWN_CAPTURES[square]` instead of
@@ -127,7 +174,7 @@ Tested in `tests/test_queen_knight.py` (13 tests).
 
 ### 2.4 King blast (power-up)
 
-**State:** `Board.blast_used: ByColor[bool]` (`chess/__init__.py:2090`),
+**State:** `Board.blast_used: ByColor[bool]` (`powerup_chess/__init__.py:2090`),
 initialized `[False, False]` in `__init__`, `reset_board`, `clear_board`;
 snapshotted/restored in `_BoardState` as `blast_used_w` / `blast_used_b`
 (`_BoardState.__slots__` and `__init__`/`restore`).
@@ -179,7 +226,7 @@ copy/stack, predicates, transposition key, variant coexistence).
 
 ### 2.5 Rook teleport (power-up)
 
-**State:** `Board.rook_teleport: Square | None` (`chess/__init__.py:2096`),
+**State:** `Board.rook_teleport: Square | None` (`powerup_chess/__init__.py:2096`),
 initialized `None` in `__init__`, `reset_board`, `clear_board`; snapshotted in
 `_BoardState` as `rook_teleport`.
 
@@ -297,7 +344,7 @@ agreement).
 ### 2.7 Minimal web GUI (`minimal_web_gui.py`)
 
 A stdlib-only HTTP server (piece graphics: the Cburnett SVG set that
-`chess/svg.py` already bundles) (default port 8001, `--port` to change) serving a
+`powerup_chess/svg.py` already bundles) (default port 8001, `--port` to change) serving a
 grid board with:
 
 - legal-move dots/capture rings for the selected square;
@@ -308,18 +355,112 @@ grid board with:
   then a blue destination to teleport, or click it again to decline (`0000`);
 - a **purple marker** on `state.knight_jump` (knight that may keep jumping):
   click it, then a capture target, or click it again to stop;
-- status line, New game, Undo;
-- a **transcript** box with a *Copy transcript* button, for bug reports: start
-  FEN, every move (ply, side, SAN, UCI; declines show as `--`/`0000`), current
-  FEN with power-up fields, status, the full list of legal moves, and events
-  (illegal click attempts and undos);
-- `--opponent uci` is accepted but UCI engines are **disabled** because power-up
-  rules (king blasts, rook teleports) cannot be expressed to a stock UCI engine;
-  games are human vs human. `--engine`/`--time` are ignored.
+- **player selectors** above the board: *White* and *Black*, each Human /
+  Random bot / Greedy bot / Depth-2/3/4/5 bot (the baseline bots of the
+  `bots` package), a
+  swap button and **New game** (starts a game with the selected players;
+  `--white`/`--black` set the first game). Human vs bot on either side and bot
+  vs bot both work. Bot moves are computed in a background thread on a board
+  copy while the page polls `/api/state` ("… thinking..." status, board clicks
+  ignored; the depth-5 bot usually answers in ~1 s but can take 10-15 s in
+  sharp positions); bot vs bot is slowed to >= 0.5 s per move. A bot completes
+  pending teleport/knight-jump sub-plies itself, pausing 2 s (`CHAIN_DELAY`)
+  before each follow-up ply so the chain can be followed on the board;
+- **Undo**: against a bot it goes back to the start of the human's previous
+  turn (also discarding a bot move still being computed); otherwise one ply;
+- status line;
+- a **transcript** box with a *Copy transcript* button, for bug reports: players,
+  start FEN, every move (ply, side, SAN, UCI; declines show as `--`/`0000`),
+  current FEN with power-up fields, status, the full list of legal moves, and
+  events (illegal click attempts, undos, bot errors).
 
-The server uses `chess.Board()` directly, so it reflects the fork's rules
-without changes to the engine layer. (Start it with an explicit port on hosts
-where 8000/2283/8123 are already occupied by containers.)
+API: `GET /api/state`, `POST /api/move` (`from`, `to`), `POST /api/reset`
+(`white`, `black`: `human|random|greedy|ab2|ab3|ab4|ab5`; `GET /api/reset` keeps the
+current players), `POST /api/undo`. UCI engines are not supported (stock
+engines cannot play power-up rules). Start it with an explicit port on hosts
+where 8000/2283/8123 are already occupied by containers.
+
+### 2.8 C engine (`engine/`)
+
+A C port of the power-up rules and of the baseline search, used by the bots
+for speed. `powerup_chess/__init__.py` remains the reference; the C code mirrors it
+exactly, quirks included (bounce-ray visited set, the `occupied ^ square`
+orbit check in `attackers_mask`, push-based legality, rook captures that are
+legal only through a resolving teleport, knight-jump pending decisions,
+move-number adjustment on open turns, raw castling rights after a blast).
+
+- `engine/src/pup.c`, `pup.h`: board (bitboards, copy-make), legal move
+  generation, `push()` port, FEN in/out with `bu=`/`rt=`/`kj=`, perft (plies
+  and turns), and a port of the `bots` package's `Searcher` (turn-aware
+  alpha-beta + quiescence, same eval). Exported for ctypes:
+  `pup_legal_moves`, `pup_apply`, `pup_fen`, `pup_perft`, `pup_root_scores`.
+- `engine/src/pupc.c`: CLI `pupc perft|perft-turns|search <depth> [fen]`, `pupc bench`.
+- `engine/pup.py`: ctypes wrapper (FEN/UCI strings in and out); runs `make`
+  automatically if `libpup.so` is missing or older than its sources.
+- `engine/Makefile`: `make -C engine` builds `libpup.so` and `pupc` (gcc, no
+  other dependencies).
+- `bots/__init__.py`: `Searcher.root_scores` uses the C search for
+  `powerup_chess.Board` positions (so the depth-2/greedy bots in the GUI and
+  the analysis scripts use it). Stock boards, a missing library,
+  `Searcher(pure_python=True)` or `PUP_PURE_PYTHON=1` fall back to the Python
+  search. The bots take the rules module from the board's class (`bots.rules(board)`),
+  so they work on stock boards for the analysis without importing `analysis`.
+
+Validation (`PYTHONPATH=. python3 engine/tests/verify_movegen.py --games 3000` for the rules,
+`PYTHONPATH=. python3 bots/tests/verify_search.py --search 300` for the search):
+perft from the start position matches Python at every depth tested (ply:
+23 / 528 / 14,353 / 383,938 / 11,741,740; turns to 12,027,544); on 538,782
+random-game positions (15,394 with a pending teleport/jump) the legal move
+lists, FEN round-trips and the FENs after all 1.69M applied moves are
+identical; the depth-2 search returns the same best-move sets as the Python
+`Searcher` on 300 positions. (Before the layering change the search check
+called `Searcher` without disabling the C engine, so it compared C with C.
+It now uses `Searcher(2, pure_python=True)`, and still finds 0 mismatches
+on 300 positions.)
+
+Speed (one core): perft ~21M leaves/s (Python ~23k/s per core); a depth-2
+bot move ~1,000x faster than the Python search (e.g. 0.001 s vs 0.8 s).
+
+### 2.9 Endgame tables (`engine/src/tb.c`, `engine/tables/`)
+
+Exact values with distance to mate (DTM, in plies; pending teleport/jump
+sub-plies count as plies) for every material combination of up to 4 pieces
+including the kings: 35 tables, 1.1 GB, gitignored. Build (about 66 min on 8
+cores) and probe:
+
+```
+make -C engine
+engine/pupc tbgen engine/tables 4          # skips tables that already exist
+engine/pupc tbprobe engine/tables <fen>    # value plus every move's value
+```
+
+- Table names are `K<white extras>K<black extras>` with the stronger side as
+  White; other positions are colour-mirrored. The index uses the white king
+  square reduced by symmetry (8-fold for pawnless tables, left-right with
+  pawns), 64 squares per other piece, side to move and the 4 blast states.
+- Table positions have no castling rights, no pending state and no legal en
+  passant capture; positions with a pending teleport/jump or a legal en
+  passant are evaluated on the fly from their children. Positions with
+  castling rights are not covered. The 50/75-move rule and repetition are
+  ignored.
+- Generation is forward retrograde analysis with the C move generator: pass k
+  resolves wins in k, losses in k, and draws whose children are all final;
+  captures, promotions and piece-removing blasts look up tables built
+  earlier (order: piece count, then pawn count). Files store 1 byte per
+  position (all DTMs fit; the longest are 72 plies in KNPK and KPPK).
+- Use: `engine/pup.py` `tb_init()` / `tb_probe(fen)`; the C search probes at
+  nodes with <= 4 pieces when `use_tb` is set (`bots.make_bot(name, rng,
+  tb=True)`), turning table values into mate scores. The GUI's bots use the
+  tables; the analysis scripts and the C/Python equivalence check do not.
+- Verified by `engine/tests/verify_tables.py` (Python engine generates the
+  moves; 2,000 random positions per table: value = best child value,
+  terminal rules, symmetry and colour-mirror invariance; 0 errors) and
+  `bots/tests/playout_tables.py` (table bots play won positions to mate in
+  exactly the predicted number of plies; 150/150 games).
+- Selected results (win/draw/loss shares are over both sides to move): KQK
+  max DTM 10 plies (the queen's knight moves make it much faster than stock),
+  KRK 38, KPK 54, KQKR 42, KRKN 70; KBBK, KBNK and KQKQ are decisive in
+  most positions; KBKB, KBKN, KNKN, KNNK are (almost) entirely drawn.
 
 ## 3. FEN / notation extensions summary
 
@@ -352,11 +493,13 @@ extensions: `K@<sq>`, `R@<sq>`; `0000` is the teleport decline when legal.
   `bu=w`/`bu=b`.
 - The base `Board` fast legal-move path was replaced by a generic
   `_is_into_check_slow()` loop (because of bouncing bishops and rook
-  captures), so performance is lower than upstream's perft-optimized path.
+  captures), so the Python engine is slow; the bots use the C engine
+  (section 2.8) instead. Any rule change must be made in both
+  `powerup_chess/__init__.py` and `engine/src/pup.c`, then re-verified.
 - `Board.attacks_mask()`/`attackers_mask()` treat bouncing bishops with a
   per-bishop loop; fine for correctness, not optimized.
-- The web GUI disables UCI engines entirely; there is no power-up-aware
-  engine protocol (`chess/engine.py` is stock-chess only).
+- The web GUI plays only the simple baseline bots; there is no power-up-aware
+  engine protocol (`powerup_chess/engine.py` is stock-chess only).
 - Packed setup is lossy for power-up state (see section 1).
 - Stock `san()` now adds a rank when two pawns on one file can capture on the
   same square (`c4xb5` vs `c6xb5`), since pawns capture backwards.
@@ -368,6 +511,16 @@ extensions: `K@<sq>`, `R@<sq>`; `0000` is the teleport decline when legal.
 ```
 PYTHONPATH=. python3 -m unittest discover tests
 PYTHONPATH=. python3 -m unittest tests.test_blast tests.test_teleport tests.test_queen_knight
+```
+
+`tests/test_layering.py` checks the dependency rule of section 1a. The
+engine and bot cross-checks are scripts, not unit tests:
+
+```
+PYTHONPATH=. python3 engine/tests/verify_movegen.py --games 400   # C rules vs powerup_chess
+PYTHONPATH=. python3 engine/tests/verify_tables.py                # endgame tables
+PYTHONPATH=. python3 bots/tests/verify_search.py --search 200     # C search vs Python Searcher
+PYTHONPATH=. python3 bots/tests/playout_tables.py --games 20      # table bots mate on time
 ```
 
 How the inherited stock-chess tests were adapted (behaviour that legitimately

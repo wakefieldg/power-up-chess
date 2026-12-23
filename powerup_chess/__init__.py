@@ -851,9 +851,9 @@ class Piece:
         return self.symbol()
 
     def _repr_svg_(self) -> str:
-        import chess.svg
+        import powerup_chess.svg
 
-        return chess.svg.piece(self, size=45)
+        return powerup_chess.svg.piece(self, size=45)
 
     @classmethod
     def from_symbol(cls, symbol: str) -> Piece:
@@ -915,7 +915,7 @@ class Move:
         """
         Packs the move into stable binary representation of exactly 2 bytes.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> chess.Move.from_uci("g7g8q").pack()
         b'\\xb6_'
@@ -998,7 +998,7 @@ class Move:
         forfeits en passant capturing). Null moves evaluate to ``False`` in
         boolean contexts.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> bool(chess.Move.null())
         False
@@ -1322,7 +1322,7 @@ class BaseBoard:
         Detects an absolute pin (and its direction) of the given square to
         the king of the given color.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> board = chess.Board("rnb1k2r/ppp2ppp/5n2/3q4/1b1P4/2N5/PP3PPP/R1BQKBNR w KQkq - 3 7")
         >>> board.is_pinned(chess.WHITE, chess.C3)
@@ -1785,9 +1785,9 @@ class BaseBoard:
         return "".join(builder)
 
     def _repr_svg_(self) -> str:
-        import chess.svg
+        import powerup_chess.svg
 
-        return chess.svg.board(board=self, size=400)
+        return powerup_chess.svg.board(board=self, size=400)
 
     def __eq__(self, board: object) -> bool:
         if isinstance(board, BaseBoard):
@@ -1902,7 +1902,7 @@ class BaseBoard:
         """
         Creates a new board, initialized with a Chess960 starting position.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>> import random
         >>>
         >>> board = chess.Board.from_chess960_pos(random.randint(0, 959))
@@ -2042,7 +2042,7 @@ class Board(BaseBoard):
 
     To test for specific squares:
 
-    >>> import chess
+    >>> import powerup_chess as chess
     >>>
     >>> board = chess.Board()
     >>> bool(board.castling_rights & chess.BB_H1)  # White can castle with the h1 rook
@@ -2143,11 +2143,11 @@ class Board(BaseBoard):
         """
         A dynamic list of legal moves.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> board = chess.Board()
         >>> board.legal_moves.count()
-        20
+        23
         >>> bool(board.legal_moves)
         True
         >>> move = chess.Move.from_uci("g1f3")
@@ -2844,7 +2844,7 @@ class Board(BaseBoard):
         Updates the position with the given *move* and puts it onto the
         move stack.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> board = chess.Board()
         >>>
@@ -3313,7 +3313,7 @@ class Board(BaseBoard):
               if :func:`~chess.Board.status()` reports
               :data:`~chess.STATUS_INVALID_CASTLING_RIGHTS`.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> chess.Board().pack().hex()
         'ffff00000000ffff2d844ad200000000111111113e955be3'
@@ -3593,7 +3593,7 @@ class Board(BaseBoard):
 
         *hmvc* and *fmvn* are not included by default. You can use:
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> board = chess.Board()
         >>> board.epd({"hmvc": board.halfmove_clock, "fmvn": board.fullmove_number})
@@ -4855,9 +4855,9 @@ class Board(BaseBoard):
             return f"{type(self).__name__}({self.fen()!r}, chess960=True)"
 
     def _repr_svg_(self) -> str:
-        import chess.svg
+        import powerup_chess.svg
 
-        return chess.svg.board(board=self, size=390, lastmove=self.peek() if self.move_stack else None, check=self.king(self.turn) if self.is_check() else None)
+        return powerup_chess.svg.board(board=self, size=390, lastmove=self.peek() if self.move_stack else None, check=self.king(self.turn) if self.is_check() else None)
 
     def __eq__(self, board: object) -> bool:
         if isinstance(board, Board):
@@ -4967,7 +4967,7 @@ class Board(BaseBoard):
         by :func:`~chess.Board.pack()`. See
         :func:`~chess.Board.unpack()`.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> board = chess.Board.from_packed(bytes.fromhex("ffff00000000ffff2d844ad200000000111111113e955be3"))
         >>> board == chess.Board()
@@ -5076,7 +5076,7 @@ class SquareSet:
     """
     A set of squares.
 
-    >>> import chess
+    >>> import powerup_chess as chess
     >>>
     >>> squares = chess.SquareSet([chess.A8, chess.A1])
     >>> squares
@@ -5363,9 +5363,9 @@ class SquareSet:
         return "".join(builder)
 
     def _repr_svg_(self) -> str:
-        import chess.svg
+        import powerup_chess.svg
 
-        return chess.svg.board(squares=self, size=390)
+        return powerup_chess.svg.board(squares=self, size=390)
 
     @classmethod
     def ray(cls, a: Square, b: Square) -> SquareSet:
@@ -5373,7 +5373,7 @@ class SquareSet:
         All squares on the rank, file or diagonal with the two squares, if they
         are aligned.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> print(chess.SquareSet.ray(chess.E2, chess.B5))
         . . . . . . . .
@@ -5393,7 +5393,7 @@ class SquareSet:
         All squares on the rank, file or diagonal between the two squares
         (bounds not included), if they are aligned.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> print(chess.SquareSet.between(chess.E2, chess.B5))
         . . . . . . . .
@@ -5412,7 +5412,7 @@ class SquareSet:
         """
         Creates a :class:`~chess.SquareSet` from a single square.
 
-        >>> import chess
+        >>> import powerup_chess as chess
         >>>
         >>> chess.SquareSet.from_square(chess.A1) == chess.BB_A1
         True

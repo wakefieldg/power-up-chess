@@ -3,7 +3,7 @@ import csv
 import textwrap
 import unittest
 
-import chess
+import powerup_chess as chess
 
 
 class SquareTestCase(unittest.TestCase):

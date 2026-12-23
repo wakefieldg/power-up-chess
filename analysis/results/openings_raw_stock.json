@@ -1,0 +1,46 @@
+{
+ "engine": "stock",
+ "mode": "raw",
+ "levels": [
+  {
+   "turns": 1,
+   "leaves": 20,
+   "distinct": 20,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 0.0
+  },
+  {
+   "turns": 2,
+   "leaves": 400,
+   "distinct": 400,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 0.0
+  },
+  {
+   "turns": 3,
+   "leaves": 8902,
+   "distinct": 5362,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 0.1
+  },
+  {
+   "turns": 4,
+   "leaves": 118522,
+   "distinct": 72078,
+   "distinct_mates": 4,
+   "multi_ply_turns": 0,
+   "seconds": 0.7
+  },
+  {
+   "turns": 5,
+   "leaves": 1797389,
+   "distinct": 822518,
+   "distinct_mates": 105,
+   "multi_ply_turns": 0,
+   "seconds": 4.2
+  }
+ ]
+}

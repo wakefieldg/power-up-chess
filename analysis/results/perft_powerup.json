@@ -1,0 +1,141 @@
+{
+ "engine": "powerup",
+ "ply": [
+  {
+   "depth": 1,
+   "nodes": 23,
+   "seconds": 0.0,
+   "breakdown": {
+    "blast": 1,
+    "captures": 1,
+    "normal": 20,
+    "queen_knight": 2
+   }
+  },
+  {
+   "depth": 2,
+   "nodes": 528,
+   "seconds": 0.01,
+   "breakdown": {
+    "blast": 22,
+    "captures": 22,
+    "checks": 1,
+    "normal": 460,
+    "queen_knight": 46
+   }
+  },
+  {
+   "depth": 3,
+   "nodes": 14353,
+   "seconds": 0.07,
+   "breakdown": {
+    "bishop_bounce": 288,
+    "blast": 486,
+    "captures": 764,
+    "checks": 160,
+    "normal": 12411,
+    "opens_knight_jump": 6,
+    "queen_knight": 1168
+   }
+  },
+  {
+   "depth": 4,
+   "nodes": 383938,
+   "seconds": 1.96,
+   "breakdown": {
+    "back_pawn_capture": 31,
+    "bishop_bounce": 7426,
+    "blast": 12626,
+    "captures": 21916,
+    "checkmates": 25,
+    "checks": 5121,
+    "decline": 6,
+    "knight_jump": 12,
+    "normal": 332283,
+    "opens_knight_jump": 315,
+    "opens_teleport": 37,
+    "queen_knight": 31554
+   }
+  },
+  {
+   "depth": 5,
+   "nodes": 11741740,
+   "seconds": 63.17,
+   "breakdown": {
+    "back_pawn_capture": 1216,
+    "bishop_bounce": 324512,
+    "blast": 328773,
+    "captures": 812698,
+    "checkmates": 1454,
+    "checks": 280010,
+    "decline": 352,
+    "knight_jump": 599,
+    "normal": 10126052,
+    "opens_knight_jump": 17789,
+    "opens_teleport": 1296,
+    "queen_knight": 960221,
+    "teleport": 15
+   }
+  },
+  {
+   "depth": 6,
+   "nodes": 352344521,
+   "seconds": 2112.89,
+   "breakdown": {
+    "back_pawn_capture": 112651,
+    "bishop_bounce": 9585213,
+    "blast": 9713678,
+    "captures": 26580287,
+    "checkmates": 71946,
+    "checks": 9015940,
+    "decline": 19085,
+    "knight_jump": 34035,
+    "normal": 303723253,
+    "opens_knight_jump": 711973,
+    "opens_teleport": 108329,
+    "queen_knight": 29155039,
+    "teleport": 1567
+   }
+  }
+ ],
+ "turn": [
+  {
+   "depth": 1,
+   "nodes": 23,
+   "seconds": 0.0,
+   "breakdown": {}
+  },
+  {
+   "depth": 2,
+   "nodes": 528,
+   "seconds": 0.01,
+   "breakdown": {}
+  },
+  {
+   "depth": 3,
+   "nodes": 14392,
+   "seconds": 0.07,
+   "breakdown": {
+    "multi_ply_turns": 45
+   }
+  },
+  {
+   "depth": 4,
+   "nodes": 387972,
+   "seconds": 1.96,
+   "breakdown": {
+    "checkmates": 25,
+    "multi_ply_turns": 3139
+   }
+  },
+  {
+   "depth": 5,
+   "nodes": 12027544,
+   "seconds": 70.19,
+   "breakdown": {
+    "checkmates": 1470,
+    "multi_ply_turns": 183127
+   }
+  }
+ ]
+}

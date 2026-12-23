@@ -4,7 +4,7 @@
 
 import sys
 import timeit
-import chess
+import powerup_chess as chess
 
 
 def main(bench_only: bool = False) -> None:

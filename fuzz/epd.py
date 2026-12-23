@@ -5,7 +5,7 @@ from collections.abc import Mapping
 import atheris
 
 with atheris.instrument_imports():
-    import chess
+    import powerup_chess as chess
 
 
 Operand = None | str | int | float | chess.Move | list[chess.Move]

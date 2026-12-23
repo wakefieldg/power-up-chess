@@ -4,15 +4,15 @@ import math
 import typing
 import xml.etree.ElementTree as ET
 
-import chess
+import powerup_chess as chess
 
 
 from collections.abc import Iterable
 from typing import Literal
-from chess import Color, IntoSquareSet, Square
+from powerup_chess import Color, IntoSquareSet, Square
 
 if typing.TYPE_CHECKING:
-    from chess.pgn import Arrow
+    from powerup_chess.pgn import Arrow
 
 
 SQUARE_SIZE = 45
@@ -157,8 +157,8 @@ def piece(piece: chess.Piece, size: int | None = None) -> str:
     """
     Renders the given :class:`chess.Piece` as an SVG image.
 
-    >>> import chess
-    >>> import chess.svg
+    >>> import powerup_chess as chess
+    >>> import powerup_chess.svg
     >>>
     >>> chess.svg.piece(chess.Piece.from_symbol("R"))  # doctest: +SKIP
 
@@ -217,9 +217,9 @@ def board(
        (if *coordinates* are outside) the coordinate margin.
     :param style: A CSS stylesheet to include in the SVG image.
 
-    >>> import chess
-    >>> import chess.pgn
-    >>> import chess.svg
+    >>> import powerup_chess as chess
+    >>> import powerup_chess.pgn
+    >>> import powerup_chess.svg
     >>>
     >>> board = chess.Board("8/8/8/8/4N3/8/8/8 w - - 0 1")
     >>>

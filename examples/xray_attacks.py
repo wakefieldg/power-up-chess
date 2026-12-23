@@ -2,7 +2,7 @@
 
 """Compute X-ray attacks through more valuable pieces."""
 
-import chess
+import powerup_chess as chess
 
 
 def xray_rook_attackers(board: chess.Board, color: chess.Color, square: chess.Square) -> chess.SquareSet:

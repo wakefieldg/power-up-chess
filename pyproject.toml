@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "chess"
-description = "A chess library with move generation and validation, PGN reading and writing, Polyglot opening book probing, Syzygy and ChessTB endgame tablebase probing, and UCI/XBoard engine communication."
+name = "powerup-chess"
+description = "Power-up chess: rules (move generation and validation, FEN/SAN/UCI with power-up extensions), PGN reading and writing, and SVG rendering. Forked from python-chess."
 authors = [{ name = "Niklas Fiekas", email = "niklas.fiekas@backscattering.de" }]
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE.txt"]
@@ -63,13 +63,13 @@ fuzz = [
 ]
 
 [tool.setuptools]
-packages = ["chess"]
+packages = ["powerup_chess"]
 
 [tool.setuptools.package-data]
-chess = ["py.typed"]
+powerup_chess = ["py.typed"]
 
 [tool.setuptools.dynamic]
-version = { attr = "chess.__version__" }
+version = { attr = "powerup_chess.__version__" }
 
 [tool.ruff]
 line-length = 160

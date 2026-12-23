@@ -1,6 +1,6 @@
 import unittest
 
-import chess
+import powerup_chess as chess
 
 class KingBlastTestCase(unittest.TestCase):
     def test_basic_blast(self):

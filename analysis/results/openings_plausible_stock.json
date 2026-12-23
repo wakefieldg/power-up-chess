@@ -1,0 +1,40 @@
+{
+ "engine": "stock",
+ "mode": "plausible",
+ "margin": 30,
+ "search_depth": 2,
+ "levels": [
+  {
+   "turns": 1,
+   "leaves": 20,
+   "distinct": 20,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 0.0
+  },
+  {
+   "turns": 2,
+   "leaves": 381,
+   "distinct": 381,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 0.1
+  },
+  {
+   "turns": 3,
+   "leaves": 7784,
+   "distinct": 4753,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 1.2
+  },
+  {
+   "turns": 4,
+   "leaves": 90998,
+   "distinct": 56683,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 16.7
+  }
+ ]
+}

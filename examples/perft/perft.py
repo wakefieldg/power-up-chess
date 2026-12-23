@@ -14,7 +14,7 @@ import sys
 from typing import TextIO
 from collections.abc import Callable, Iterator
 
-import chess
+import powerup_chess as chess
 
 
 def perft(depth: int, board: chess.Board) -> int:

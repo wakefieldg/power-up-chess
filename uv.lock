@@ -314,7 +314,7 @@ wheels = [
 ]
 
 [[package]]
-name = "chess"
+name = "powerup-chess"
 source = { editable = "." }
 
 [package.optional-dependencies]

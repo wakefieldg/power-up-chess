@@ -2,7 +2,7 @@
 
 """Play the immortal game using push_san() from chess.Board()."""
 
-import chess
+import powerup_chess as chess
 import timeit
 
 

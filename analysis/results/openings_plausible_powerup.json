@@ -1,0 +1,40 @@
+{
+ "engine": "powerup",
+ "mode": "plausible",
+ "margin": 30,
+ "search_depth": 2,
+ "levels": [
+  {
+   "turns": 1,
+   "leaves": 22,
+   "distinct": 22,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 0.3
+  },
+  {
+   "turns": 2,
+   "leaves": 462,
+   "distinct": 462,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 1.3
+  },
+  {
+   "turns": 3,
+   "leaves": 9685,
+   "distinct": 6259,
+   "distinct_mates": 0,
+   "multi_ply_turns": 0,
+   "seconds": 33.5
+  },
+  {
+   "turns": 4,
+   "leaves": 119247,
+   "distinct": 79449,
+   "distinct_mates": 0,
+   "multi_ply_turns": 2,
+   "seconds": 568.0
+  }
+ ]
+}
