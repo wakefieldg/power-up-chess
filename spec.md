@@ -78,7 +78,7 @@ directory (a Python package where it is Python):
 | Engine | `engine/` | The C port of the rules and of the bot search (`libpup.so`, `pupc`), the ctypes wrapper `engine/pup.py`, endgame tables. |
 | Bots | `bots/` | The players (`make_bot`, `Searcher`, `evaluate`, `is_pending`). Uses the C engine for power-up boards. |
 | Analysis | `analysis/` | Research scripts and reports (perft, stats, openings), power-up vs stock python-chess. |
-| GUIs / server / web | `minimal_web_gui.py`; later `server/`, `web/` | Anything a player interacts with. |
+| GUIs / server / web | `minimal_web_gui.py`, `server/`, `web/` | Anything a player interacts with. `server/` is the multi-game, password-protected web server (`python3 -m server`, see `server/README.md`); `web/` holds its pages. |
 
 **Dependency rule: imports point one way only.**
 

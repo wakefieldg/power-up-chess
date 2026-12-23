@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power-Up Chess</title>
+<style>
+  body { font-family: sans-serif; background: #222; color: #eee; margin: 0; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: #1a1a1a; }
+  header h1 { font-size: 18px; font-weight: normal; margin: 0; flex: 1; }
+  header input { font-size: 14px; padding: 4px; width: 140px; }
+  #layout { display: flex; gap: 20px; padding: 16px; align-items: flex-start; flex-wrap: wrap; }
+  #lobby { width: 280px; flex: none; }
+  #lobby h2, #newgame h2 { font-size: 15px; font-weight: normal; color: #aaa; margin: 0 0 8px; }
+  #games { list-style: none; padding: 0; margin: 0 0 20px; max-height: 50vh; overflow-y: auto; }
+  #games li { padding: 8px; margin-bottom: 6px; background: #2c2c2c; border-radius: 6px; cursor: pointer;
+              border-left: 4px solid transparent; }
+  #games li:hover { background: #353535; }
+  #games li.active { border-left-color: #6a9; background: #333; }
+  #games li .who { font-size: 14px; }
+  #games li .meta { font-size: 12px; color: #999; margin-top: 3px; }
+  #games li .open { color: #7d7; }
+  #games .empty { color: #888; font-size: 14px; cursor: default; background: none; }
+  #newgame { background: #2c2c2c; border-radius: 6px; padding: 10px; font-size: 14px; }
+  #newgame label { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; }
+  #newgame select { font-size: 14px; padding: 3px; width: 160px; }
+  button { padding: 6px 14px; font-size: 15px; margin: 4px 4px 4px 0; }
+  #view { flex: 1; min-width: 360px; }
+  #placeholder { color: #999; margin-top: 40px; }
+  #vs { font-size: 16px; margin-bottom: 6px; }
+  #vs .you { color: #7d7; }
+  #status { margin: 8px 0 12px; font-size: 18px; min-height: 1.3em; }
+  #main { display: flex; align-items: flex-start; gap: 16px; }
+  #board { display: grid; grid-template-columns: repeat(8, 64px);
+           grid-template-rows: repeat(8, 64px); border: 4px solid #444; flex: none; }
+  #board > div { display: flex; align-items: center; justify-content: center; position: relative;
+                 user-select: none; line-height: 1; }
+  #board.clickable > div { cursor: pointer; }
+  .light { background: #f0d9b5; } .dark { background: #b58863; }
+  .light.last { background: #cdd26a; } .dark.last { background: #aaa23a; }
+  .hl { outline: 4px solid #699; outline-offset: -4px; }
+  .dot::after { content: ""; width: 28px; height: 28px; border-radius: 50%;
+                background: rgba(60, 200, 60, 0.45); position: absolute; }
+  .capture.dot::after { width: 56px; height: 56px; background: none;
+                border: 6px solid rgba(60, 200, 60, 0.45); box-sizing: border-box; }
+  .teleport::after { content: ""; width: 18px; height: 18px; border-radius: 50%;
+                     background: rgba(80, 120, 255, 0.85); position: absolute; z-index: 2; }
+  .jump::after { content: ""; width: 18px; height: 18px; border-radius: 50%;
+                 background: rgba(170, 60, 220, 0.85); position: absolute; z-index: 2; }
+  #board svg { width: 56px; height: 56px; pointer-events: none; }
+  .coord { position: absolute; font-size: 10px; color: rgba(0,0,0,0.5); pointer-events: none; }
+  .coord.file { right: 2px; bottom: 1px; } .coord.rank { left: 2px; top: 1px; }
+  #side { width: 170px; font-size: 14px; }
+  #side h3 { margin: 0 0 8px; font-size: 14px; font-weight: normal; color: #aaa; }
+  .blastrow { display: flex; align-items: center; gap: 8px; margin: 6px 0; opacity: 0.35; }
+  .blastrow.available { opacity: 1; }
+  .blastrow svg { width: 36px; height: 36px; background: #f0d9b5; border-radius: 6px; }
+  .blastrow .tag { font-size: 12px; color: #aaa; }
+  .blastrow.available .tag { color: #7d7; }
+  #side .hint { margin-top: 10px; font-size: 12px; color: #888; }
+  #actions { margin-top: 10px; }
+  #transcript { margin-top: 10px; width: 528px; max-width: 95vw; height: 180px;
+                font-family: monospace; font-size: 12px; background: #1a1a1a; color: #ccc; border: 1px solid #444; }
+  .hidden { display: none !important; }
+  @media (max-width: 700px) {
+    #board { grid-template-columns: repeat(8, 11vw); grid-template-rows: repeat(8, 11vw); }
+    #board svg { width: 10vw; height: 10vw; }
+    #main { flex-direction: column; }
+    #lobby { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Power-Up Chess</h1>
+  <label>Your name <input id="name" maxlength="24" placeholder="Anonymous"></label>
+  <form method="post" action="/logout" style="margin:0"><button type="submit">Log out</button></form>
+</header>
+<div id="layout">
+  <div id="lobby">
+    <h2>Games</h2>
+    <ul id="games"></ul>
+    <div id="newgame">
+      <h2>New game</h2>
+      <label>White <select id="new-white"></select></label>
+      <label>Black <select id="new-black"></select></label>
+      <label>You play <select id="new-seat">
+        <option value="white">White</option>
+        <option value="black">Black</option>
+        <option value="none">Nobody (watch)</option>
+      </select></label>
+      <button onclick="createGame()">Create</button>
+      <div id="newgame-msg" class="meta" style="color:#f88;font-size:13px"></div>
+    </div>
+  </div>
+  <div id="view">
+    <div id="placeholder">Pick a game on the left, or create one.</div>
+    <div id="game" class="hidden">
+      <div id="vs"></div>
+      <div id="status"></div>
+      <div id="main">
+        <div id="board"></div>
+        <div id="side">
+          <h3>King blast</h3>
+          <div class="blastrow" id="blast-w"></div>
+          <div class="blastrow" id="blast-b"></div>
+          <div class="hint">Once per game: click your king, then click it again to blast every adjacent piece.</div>
+          <div id="actions">
+            <button id="join-white" onclick="join('white')">Join as White</button>
+            <button id="join-black" onclick="join('black')">Join as Black</button>
+            <button id="undo" onclick="act('undo')">Undo</button>
+            <button id="resign" onclick="if (confirm('Resign this game?')) act('resign')">Resign</button>
+            <button onclick="copyLink()">Copy link</button>
+            <button onclick="copyTranscript()">Copy transcript</button>
+          </div>
+        </div>
+      </div>
+      <textarea id="transcript" readonly spellcheck="false"></textarea>
+    </div>
+  </div>
+</div>
+<script>
+const PIECES = __PIECES__;
+const PLAYERS = __PLAYERS__;
+let gameId = null;       // game being viewed
+let current = null;      // last full state of that game
+let selected = null;
+let gameTimer = null, lobbyTimer = null;
+
+// --- seat tokens and name, kept in this browser ------------------------------
+function tokens() { try { return JSON.parse(localStorage.getItem("pup_tokens") || "{}"); } catch (e) { return {}; } }
+function tokenFor(id) { return tokens()[id] || ""; }
+function saveToken(id, token) {
+  const t = tokens(); t[id] = token; localStorage.setItem("pup_tokens", JSON.stringify(t));
+}
+function pruneTokens(liveIds) {
+  const t = tokens(), live = new Set(liveIds);
+  for (const id of Object.keys(t)) if (!live.has(id)) delete t[id];
+  localStorage.setItem("pup_tokens", JSON.stringify(t));
+}
+const nameBox = document.getElementById("name");
+nameBox.value = localStorage.getItem("pup_name") || "";
+nameBox.onchange = () => localStorage.setItem("pup_name", nameBox.value.trim());
+
+// --- API ---------------------------------------------------------------------
+async function api(path, body, id) {
+  const headers = {};
+  const token = id ? tokenFor(id) : "";
+  if (token) headers["X-Seat-Token"] = token;
+  const opts = {headers};
+  if (body !== undefined) {
+    opts.method = "POST";
+    headers["Content-Type"] = "application/x-www-form-urlencoded";
+    opts.body = new URLSearchParams(body).toString();
+  }
+  const res = await fetch(path, opts);
+  if (res.status === 401) { location.href = "/login"; throw new Error("login required"); }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+// --- lobby -------------------------------------------------------------------
+function fillSelect(sel, value) {
+  sel.innerHTML = "";
+  for (const [key, label] of Object.entries(PLAYERS)) {
+    const opt = document.createElement("option");
+    opt.value = key; opt.textContent = label; sel.appendChild(opt);
+  }
+  sel.value = value;
+}
+fillSelect(document.getElementById("new-white"), "human");
+fillSelect(document.getElementById("new-black"), "human");
+
+async function refreshLobby() {
+  clearTimeout(lobbyTimer);
+  try {
+    const data = await api("/api/games");
+    renderLobby(data.games);
+    pruneTokens(data.games.map(g => g.id));
+  } catch (e) { /* keep the old list; retry below */ }
+  lobbyTimer = setTimeout(refreshLobby, 3000);
+}
+
+function renderLobby(games) {
+  const list = document.getElementById("games");
+  list.innerHTML = "";
+  if (!games.length) {
+    const li = document.createElement("li");
+    li.className = "empty"; li.textContent = "No games yet.";
+    list.appendChild(li);
+    return;
+  }
+  const mine = tokens();
+  for (const g of games) {
+    const li = document.createElement("li");
+    if (g.id === gameId) li.className = "active";
+    const who = document.createElement("div");
+    who.className = "who";
+    who.textContent = `${g.labels.white} vs ${g.labels.black}`;
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const bits = [g.game_over ? g.status.replace(/^Game over: /, "") : `move ${g.move_number}, ${g.turn} to move`];
+    if (mine[g.id]) bits.push("you play");
+    meta.textContent = bits.join(" · ");
+    if (g.open_seats.length) {
+      const open = document.createElement("span");
+      open.className = "open";
+      open.textContent = ` · ${g.open_seats.join(" & ")} open`;
+      meta.appendChild(open);
+    }
+    li.append(who, meta);
+    li.onclick = () => { location.hash = "g=" + g.id; };
+    list.appendChild(li);
+  }
+}
+
+async function createGame() {
+  const msg = document.getElementById("newgame-msg");
+  msg.textContent = "";
+  const white = document.getElementById("new-white").value, black = document.getElementById("new-black").value;
+  let seat = document.getElementById("new-seat").value;
+  if (seat !== "none" && (seat === "white" ? white : black) !== "human") {
+    // Playing a colour a bot has: take the human side instead, or watch.
+    seat = white === "human" ? "white" : black === "human" ? "black" : "none";
+  }
+  try {
+    const res = await api("/api/games", {white, black, seat, name: nameBox.value.trim()});
+    if (res.token) saveToken(res.id, res.token);
+    location.hash = "g=" + res.id;
+    refreshLobby();
+  } catch (e) { msg.textContent = e.message; }
+}
+
+// --- the game being viewed ----------------------------------------------------
+function openFromHash() {
+  const m = location.hash.match(/g=([A-Za-z0-9_-]+)/);
+  const id = m ? m[1] : null;
+  if (id === gameId) return;
+  gameId = id; current = null; selected = null;
+  document.getElementById("placeholder").classList.toggle("hidden", !!id);
+  document.getElementById("game").classList.toggle("hidden", !id);
+  for (const li of document.querySelectorAll("#games li")) li.classList.remove("active");
+  if (id) pollGame(); else clearTimeout(gameTimer);
+  refreshLobby();
+}
+window.addEventListener("hashchange", openFromHash);
+
+async function pollGame() {
+  clearTimeout(gameTimer);
+  const id = gameId;
+  if (!id) return;
+  try {
+    const since = current && current.id === id ? `?since=${current.version}` : "";
+    const state = await api(`/api/games/${id}/state${since}`, undefined, id);
+    if (id !== gameId) return;  // switched games meanwhile
+    if (!state.unchanged) render(state);
+  } catch (e) {
+    if (id !== gameId) return;
+    document.getElementById("status").textContent = e.message;
+    if (/no such game/.test(e.message)) return;  // stop polling a cleared game
+  }
+  gameTimer = setTimeout(pollGame, current && current.thinking ? 400 : 1000);
+}
+
+async function act(action, body = {}) {
+  const id = gameId;
+  try {
+    const state = await api(`/api/games/${id}/${action}`, body, id);
+    selected = null;
+    if (id === gameId) render(state);
+  } catch (e) { document.getElementById("status").textContent = e.message; }
+}
+
+async function join(color) {
+  const id = gameId;
+  try {
+    const res = await api(`/api/games/${id}/join`, {color, name: nameBox.value.trim()}, id);
+    saveToken(id, res.token);
+    current = null;
+    pollGame(); refreshLobby();
+  } catch (e) { document.getElementById("status").textContent = e.message; }
+}
+
+function click(square) {
+  if (!current || !current.my_turn) return;
+  if (selected === null) {
+    if (current.moves[square]) { selected = square; render(current); }
+  } else if (square !== selected && current.moves[square] && !(current.moves[selected] || []).includes(square)) {
+    selected = square; render(current);  // switch to another of my pieces
+  } else {
+    // Clicking the selected square again fires the king blast, or declines a
+    // pending rook teleport / stops a knight multi-jump.
+    const from = selected;
+    selected = null;
+    act("move", {from, to: square});
+  }
+}
+
+function render(state) {
+  current = state;
+  const flipped = state.my_colors.length === 1 && state.my_colors[0] === "black";
+  const targets = new Set(selected !== null ? (state.moves[selected] || []) : []);
+  const last = new Set(state.last_move || []);
+  const board = document.getElementById("board");
+  board.className = state.my_turn ? "clickable" : "";
+  board.innerHTML = "";
+  for (let d = 0; d < 64; d++) {
+    const i = flipped ? 63 - d : d;           // index into state.squares (A8 first)
+    const row = Math.floor(i / 8), col = i % 8;
+    const square = col + 8 * (7 - row);       // python-chess square index (A1 = 0)
+    const cell = state.squares[i];
+    const div = document.createElement("div");
+    div.className = ((row + col) % 2 === 0 ? "light" : "dark")
+      + (last.has(square) ? " last" : "")
+      + (selected === square ? " hl" : "")
+      + (targets.has(square) ? (cell ? " capture dot" : " dot") : "")
+      + (state.teleport === square ? " teleport" : "")
+      + (state.knight_jump === square ? " jump" : "");
+    if (cell) div.innerHTML = PIECES[cell[0] + cell[1].toUpperCase()];
+    if (d >= 56) { const s = document.createElement("span"); s.className = "coord file"; s.textContent = "abcdefgh"[col]; div.appendChild(s); }
+    if (d % 8 === 0) { const s = document.createElement("span"); s.className = "coord rank"; s.textContent = 8 - row; div.appendChild(s); }
+    div.onclick = () => click(square);
+    board.appendChild(div);
+  }
+  // Players line (names via textContent only).
+  const vs = document.getElementById("vs");
+  vs.innerHTML = "";
+  for (const [i, color] of ["white", "black"].entries()) {
+    if (i) vs.append(" vs ");
+    const span = document.createElement("span");
+    span.textContent = `${color === "white" ? "White" : "Black"}: ${state.labels[color]}`;
+    if (state.my_colors.includes(color)) { span.className = "you"; span.textContent += " (you)"; }
+    vs.appendChild(span);
+  }
+  const mine = state.my_colors.length > 0;
+  let status = state.status;
+  if (state.my_turn && !/^Bot error/.test(status)) status = "Your move: " + status;
+  else if (!mine && !state.game_over) status += " (watching)";
+  document.getElementById("status").textContent = status;
+  for (const [color, key] of [["w", "white"], ["b", "black"]]) {
+    const row = document.getElementById("blast-" + color);
+    const available = state.blast_available[key];
+    row.className = "blastrow" + (available ? " available" : "");
+    row.innerHTML = PIECES[color + "K"]
+      + `<div>${key[0].toUpperCase() + key.slice(1)}<br><span class="tag">${available ? "available" : "used"}</span></div>`;
+  }
+  for (const color of ["white", "black"])
+    document.getElementById("join-" + color).classList.toggle("hidden", !state.open_seats.includes(color));
+  const undo = document.getElementById("undo");
+  undo.classList.toggle("hidden", !state.can_undo);
+  const humans = ["white", "black"].filter(c => state.players[c] === "human");
+  const theirRequest = state.takeback_request && !state.my_colors.includes(state.takeback_request);
+  undo.textContent = humans.length < 2 || state.my_colors.length === 2 ? "Undo"
+    : theirRequest ? "Accept takeback" : state.takeback_request ? "Takeback requested" : "Ask for takeback";
+  undo.disabled = humans.length === 2 && state.my_colors.length === 1 && !!state.takeback_request && !theirRequest;
+  document.getElementById("resign").classList.toggle("hidden", !state.can_resign);
+  const box = document.getElementById("transcript");
+  const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 5;
+  box.value = state.transcript;
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+async function copyText(text, done) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) { const box = document.getElementById("transcript"); box.value = text; box.select(); document.execCommand("copy"); }
+  document.getElementById("status").textContent = done;
+}
+function copyLink() { copyText(location.href, "Link copied (whoever opens it also needs the password)"); }
+function copyTranscript() { copyText(document.getElementById("transcript").value, "Transcript copied"); }
+
+openFromHash();
+refreshLobby();
+</script>
+</body>
+</html>
