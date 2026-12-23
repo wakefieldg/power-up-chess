@@ -1,19 +1,19 @@
-"""HTTP server for many concurrent power-up chess games behind a password.
+"""HTTP server for many concurrent power-up chess games, for named users.
 
 Run (from the repo root), then expose it with a tunnel such as Tailscale
 Funnel; see ``server/README.md``:
 
     PYTHONPATH=. python3 -m server --port 8001
 
-Routes (all but /login need a session cookie; seat tokens travel in the
-``X-Seat-Token`` header):
+The users (``--users``, default Gideon and Olly) share one password. A
+human seat belongs to a user, so a game between two users works from any
+browsers they log in on. Routes (all but /login need a session cookie):
 
     GET  /                              lobby + board page (web/index.html)
-    GET  /login, POST /login, POST /logout
-    GET  /api/games                     live games and the allowed players
-    POST /api/games                     white, black, seat (white|black|none), name
-    GET  /api/games/<id>/state?since=N  the game as seen by this seat token
-    POST /api/games/<id>/join           color, name
+    GET  /login, POST /login (user, password), POST /logout
+    GET  /api/games                     live games, the users, the bots, who I am
+    POST /api/games                     white, black: each a user name or a bot key
+    GET  /api/games/<id>/state?since=N  the game as seen by the logged-in user
     POST /api/games/<id>/move           from, to (square indices, A1 = 0)
     POST /api/games/<id>/undo           undo / takeback request or accept
     POST /api/games/<id>/resign
@@ -38,13 +38,14 @@ import powerup_chess as chess
 import powerup_chess.svg
 
 from server.auth import COOKIE_NAME, Auth
-from server.game import COLORS_BY_NAME, PLAYERS, clean_name
+from server.game import PLAYERS
 from server.registry import GameRegistry, RegistryFull
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(REPO, "web")
 MAX_BODY = 8192
-GAME_PATH = re.compile(r"^/api/games/([A-Za-z0-9_-]{1,32})/(state|join|move|undo|resign)$")
+GAME_PATH = re.compile(r"^/api/games/([A-Za-z0-9_-]{1,32})/(state|move|undo|resign)$")
+DEFAULT_USERS = "Gideon,Olly"
 
 # The classic piece graphics are the (open source) Cburnett set that python-chess
 # bundles for its SVG rendering.
@@ -53,9 +54,9 @@ PIECES = {("w" if color else "b") + chess.piece_symbol(piece_type).upper():
           for color in chess.COLORS for piece_type in chess.PIECE_TYPES}
 
 
-def allowed_players(max_bot_depth: int) -> dict[str, str]:
+def allowed_bots(max_bot_depth: int) -> dict[str, str]:
     return {key: label for key, label in PLAYERS.items()
-            if not key.startswith("ab") or int(key[2:]) <= max_bot_depth}
+            if key != "human" and (not key.startswith("ab") or int(key[2:]) <= max_bot_depth)}
 
 
 def load_page(name: str, **subs: str) -> str:
@@ -69,12 +70,14 @@ def load_page(name: str, **subs: str) -> str:
 class App:
     """Everything a request handler needs: games, auth, pages."""
 
-    def __init__(self, registry: GameRegistry, auth: Auth | None, players: dict[str, str]) -> None:
+    def __init__(self, registry: GameRegistry, auth: Auth, bots: dict[str, str]) -> None:
         self.registry = registry
-        self.auth = auth  # None only in tests
-        self.players = players
-        self.index_html = load_page("index.html", PIECES=json.dumps(PIECES), PLAYERS=json.dumps(players))
-        self.login_html = load_page("login.html")
+        self.auth = auth
+        self.bots = bots
+        self.index_html = load_page("index.html", PIECES=json.dumps(PIECES), BOTS=json.dumps(bots),
+                                    USERS=json.dumps(auth.users))
+        options = "".join(f'<option value="{html.escape(u)}">{html.escape(u)}</option>' for u in auth.users)
+        self.login_html = load_page("login.html", USERS=options)
 
 
 def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
@@ -96,16 +99,15 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return forwarded.split(",")[-1].strip()
             return peer
 
-        def _authed(self) -> bool:
-            if app.auth is None:
-                return True
+        def _user(self) -> str | None:
+            """The logged-in user, or None."""
             cookie = SimpleCookie()
             try:
                 cookie.load(self.headers.get("Cookie", ""))
             except Exception:
-                return False
+                return None
             morsel = cookie.get(COOKIE_NAME)
-            return app.auth.valid_session(morsel.value if morsel else None)
+            return app.auth.session_user(morsel.value if morsel else None)
 
         def _send(self, status: int, body: bytes, content_type: str, headers: dict[str, str] | None = None) -> None:
             self.send_response(status)
@@ -160,16 +162,18 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             if url.path == "/login":
                 self._login_page()
                 return
-            if not self._authed():
+            user = self._user()
+            if user is None:
                 if url.path.startswith("/api/"):
                     self._error(401, "login required")
                 else:
                     self._redirect("/login")
                 return
             if url.path == "/":
-                self._html(app.index_html)
+                self._html(app.index_html.replace("__ME__", json.dumps(user)))
             elif url.path == "/api/games":
-                self._json({"games": app.registry.summaries(), "players": app.players})
+                self._json({"games": app.registry.summaries(), "users": app.auth.users, "bots": app.bots,
+                            "me": user})
             elif (m := GAME_PATH.match(url.path)) and m.group(2) == "state":
                 game = self._game(m.group(1))
                 if game is None:
@@ -179,7 +183,7 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                     since = int(query["since"][0]) if "since" in query else None
                 except ValueError:
                     since = None
-                self._json(game.state_for(self._colors(game), since))
+                self._json(game.state_for(game.seats_for(user), since))
             else:
                 self._error(404, "not found")
 
@@ -194,7 +198,8 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             if url.path == "/logout":
                 self._redirect("/login", {"Set-Cookie": f"{COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"})
                 return
-            if not self._authed():
+            user = self._user()
+            if user is None:
                 self._error(401, "login required")
                 return
             if url.path == "/api/games":
@@ -208,10 +213,7 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             if game is None:
                 return
             action = m.group(2)
-            if action == "join":
-                self._join(game, form)
-                return
-            colors = self._colors(game)
+            colors = game.seats_for(user)
             if action == "move":
                 try:
                     error = game.player_move(int(form["from"]), int(form["to"]), colors)
@@ -227,17 +229,15 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
         # --- actions --------------------------------------------------------
 
         def _login(self, form: dict[str, str]) -> None:
-            if app.auth is None:
-                self._redirect("/")
-                return
             ip = self._client_ip()
             if app.auth.blocked(ip):
                 self._login_page("Too many failed attempts. Try again in a few minutes.", 429)
                 return
-            if not app.auth.check_password(form.get("password", ""), ip):
-                self._login_page("Wrong password.", 401)
+            user = app.auth.check_login(form.get("user", ""), form.get("password", ""), ip)
+            if user is None:
+                self._login_page("Wrong name or password.", 401)
                 return
-            cookie = (f"{COOKIE_NAME}={app.auth.new_session()}; Path=/; Max-Age={int(app.auth.session_ttl)}; "
+            cookie = (f"{COOKIE_NAME}={app.auth.new_session(user)}; Path=/; Max-Age={int(app.auth.session_ttl)}; "
                       "HttpOnly; Secure; SameSite=Lax")
             self._redirect("/", {"Set-Cookie": cookie})
 
@@ -247,39 +247,26 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._error(404, "no such game (it may have ended and been cleared)")
             return game
 
-        def _colors(self, game) -> set:
-            return game.seats_for(self.headers.get("X-Seat-Token"))
-
         def _create(self, form: dict[str, str]) -> None:
-            white, black = form.get("white", "human"), form.get("black", "human")
-            if white not in app.players or black not in app.players:
-                self._error(400, "players must be one of " + ", ".join(app.players))
-                return
-            seat_name = form.get("seat", "none")
-            seat = COLORS_BY_NAME.get(seat_name)
-            if seat is not None and (white if seat else black) != "human":
-                self._error(400, f"{seat_name} is a bot; pick a human colour or watch")
-                return
+            """White and Black are each a user name (that user owns the seat)
+            or a bot key. A user may hold both seats, or neither (watching)."""
+            players, seats = {}, {}
+            for color, key in ((chess.WHITE, "white"), (chess.BLACK, "black")):
+                choice = form.get(key, "")
+                user = app.auth.canonical_user(choice)
+                if user is not None:
+                    players[color], seats[color] = "human", user
+                elif choice in app.bots:
+                    players[color] = choice
+                else:
+                    self._error(400, f"{key} must be one of " + ", ".join(app.auth.users + list(app.bots)))
+                    return
             try:
-                game, token = app.registry.create(white, black, seat, clean_name(form.get("name")))
+                game = app.registry.create(players[chess.WHITE], players[chess.BLACK], seats)
             except RegistryFull as exc:
                 self._error(503, str(exc))
                 return
-            self._json({"id": game.id, "token": token})
-
-        def _join(self, game, form: dict[str, str]) -> None:
-            color = COLORS_BY_NAME.get(form.get("color", ""))
-            if color is None:
-                self._error(400, "color must be white or black")
-                return
-            existing = self.headers.get("X-Seat-Token") or None
-            if existing and not game.seats_for(existing):
-                existing = None  # not a token of this game: issue a fresh one
-            token = game.claim_seat(color, clean_name(form.get("name")), existing)
-            if token is None:
-                self._error(409, "that seat is taken or played by a bot")
-                return
-            self._json({"id": game.id, "token": token})
+            self._json({"id": game.id})
 
     return Handler
 
@@ -311,18 +298,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-bot-depth", type=int, default=4, choices=range(2, 6),
                         help="strongest bot offered (5 is slow)")
     parser.add_argument("--idle-minutes", type=float, default=60, help="clear games idle this long")
+    parser.add_argument("--users", default=DEFAULT_USERS,
+                        help=f"comma-separated user names sharing the password (default {DEFAULT_USERS})")
     args = parser.parse_args(argv)
 
     password = read_password()
     if len(password) < 8:
         print("Warning: a password shorter than 8 characters is easy to guess.", file=sys.stderr)
     registry = GameRegistry(args.max_games, args.idle_minutes * 60, args.idle_minutes * 60)
-    app = App(registry, Auth(password), allowed_players(args.max_bot_depth))
+    try:
+        auth = Auth(password, [u.strip() for u in args.users.split(",") if u.strip()])
+    except ValueError as exc:
+        raise SystemExit(f"--users: {exc}")
+    app = App(registry, auth, allowed_bots(args.max_bot_depth))
     server = ThreadingHTTPServer((args.host, args.port), make_handler(app))
     server.daemon_threads = True
     stop = threading.Event()
     threading.Thread(target=reaper, args=(registry, stop), daemon=True).start()
-    print(f"Serving on http://{args.host}:{args.port} (Ctrl-C to stop)")
+    print(f"Serving on http://{args.host}:{args.port} for {', '.join(auth.users)} (Ctrl-C to stop)")
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print("Warning: listening beyond this machine; prefer --host 127.0.0.1 behind a tunnel.", file=sys.stderr)
     try:

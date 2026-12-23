@@ -10,15 +10,17 @@
   form { background: #2c2c2c; padding: 28px 32px; border-radius: 8px; display: flex;
          flex-direction: column; gap: 12px; min-width: 260px; }
   h1 { margin: 0 0 4px; font-size: 22px; font-weight: normal; }
-  input, button { font-size: 16px; padding: 8px; }
+  input, select, button { font-size: 16px; padding: 8px; }
   .msg { color: #f88; min-height: 1em; font-size: 14px; }
 </style>
 </head>
 <body>
 <form method="post" action="/login">
   <h1>Power-Up Chess</h1>
+  <label for="user">Who are you?</label>
+  <select id="user" name="user" autocomplete="username" required>__USERS__</select>
   <label for="password">Password</label>
-  <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+  <input id="password" name="password" type="password" autocomplete="current-password" required>
   <button type="submit">Log in</button>
   <div class="msg">__MESSAGE__</div>
 </form>
