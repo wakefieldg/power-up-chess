@@ -22,6 +22,12 @@
   #games li .open { color: #7d7; }
   #games li.mine { border-left-color: #557; }
   #games li .yourmove { color: #fc6; font-weight: bold; }
+  .rules { background: #2c2c2c; border-radius: 6px; padding: 10px; margin-top: 16px; font-size: 13px;
+           line-height: 1.4; color: #ccc; }
+  .rules summary { cursor: pointer; font-size: 15px; color: #eee; }
+  .rules ul { padding-left: 18px; margin: 6px 0; }
+  .rules li { margin-bottom: 5px; }
+  .rules p { margin: 6px 0; }
   #newgame .who-plays { color: #aaa; font-size: 13px; margin: 4px 0 2px; }
   #games .empty { color: #888; font-size: 14px; cursor: default; background: none; }
   #newgame { background: #2c2c2c; border-radius: 6px; padding: 10px; font-size: 14px; }
@@ -92,9 +98,10 @@
       <button onclick="swapNew()" title="Swap sides">&#8644; Swap</button>
       <div id="newgame-msg" class="meta" style="color:#f88;font-size:13px"></div>
     </div>
+    __RULES__
   </div>
   <div id="view">
-    <div id="placeholder">Pick a game on the left, or create one.</div>
+    <div id="placeholder">Pick a game on the left, or create one. New to power-up chess? Open the rules on the left.</div>
     <div id="game" class="hidden">
       <div id="vs"></div>
       <div id="status"></div>

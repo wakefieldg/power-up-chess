@@ -276,6 +276,8 @@ class HTTPTestCase(unittest.TestCase):
         res, page = self.request("GET", "/", cookie=olly)
         self.assertEqual(res.status, 200)
         self.assertIn(b'const ME = "Olly";', page)
+        self.assertIn(b"Rules: how power-up chess differs", page)
+        self.assertNotIn(b"__RULES__", page)
 
         res, created = self.request("POST", "/api/games", {"white": "Gideon", "black": "Olly"}, cookie=gideon)
         self.assertEqual(res.status, 200, created)

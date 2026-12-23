@@ -305,7 +305,7 @@ class Game:
         kind = self.players[color]
         if kind != "human":
             return PLAYERS[kind]
-        return self.seats[color] or "Open seat"
+        return self.seats[color] or "Human"
 
     def transcript_locked(self, status: str) -> str:
         """A copyable plain-text record of the game, for bug reports."""
