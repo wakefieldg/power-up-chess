@@ -26,7 +26,9 @@ What remains of the library:
   stock chess (no power-up awareness), and still reads the `uci_variant` /
   `xboard_variant` class attributes of `Board`.
 - `minimal_web_gui.py` — a minimal playable GUI (section 2.7).
-- `tests/`, `examples/`, `fuzz/`, `docs/`, `python-chess-stub/`, packaging.
+- `tests/` (unit tests), `data/` (their PGN/CSV fixtures), `fuzz/` (atheris
+  fuzzers for the FEN/EPD/PGN/packed/engine parsers), `examples/` (two small
+  demos: `xray_attacks.py`, `chess960_pos_list.py`), packaging.
 
 Removed (they only made sense for stock chess or for variants; recoverable
 from git history, under the old `chess/` name): `syzygy.py`, `gaviota.py`, `chesstb.py`,
@@ -34,6 +36,13 @@ from git history, under the old `chess/` name): `syzygy.py`, `gaviota.py`, `ches
 files (tablebases, opening books, suicide EPDs, variant PGNs), and the
 variant hooks in `Board` (`is_variant_end/loss/win/draw`, `STATUS_VARIANT`,
 `Termination.VARIANT_*`).
+
+Also removed later, as stock-chess or upstream-only material: the Sphinx
+documentation (`docs/`, `.readthedocs.yml`), `python-chess-stub/`, the
+stock and variant perft suites and `examples/perft/perft.py`,
+`examples/bratko_kopec/` (needs a stock UCI engine), `examples/push_san.py`
+(the Immortal Game is illegal under power-up rules), and the unused
+endgame EPDs and PGN fixtures in `data/`.
 
 Packed setup (`Board.pack()` / `from_packed()`) is still the stock Lichess
 format: it does not encode the power-up state (`blast_used`, `rook_teleport`),
@@ -504,7 +513,8 @@ extensions: `K@<sq>`, `R@<sq>`; `0000` is the teleport decline when legal.
 - Stock `san()` now adds a rank when two pawns on one file can capture on the
   same square (`c4xb5` vs `c6xb5`), since pawns capture backwards.
 - Chess960 support remains in `Board` and is untested with power-ups.
-- `README.rst` is partly upstream text; `python-chess-stub/` is unchanged.
+- `README.rst` is partly upstream text (its links still point at the
+  python-chess documentation).
 
 ## 5. Testing
 

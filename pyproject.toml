@@ -31,18 +31,12 @@ dynamic = ["version"]
 
 [project.urls]
 Homepage = "https://github.com/niklasf/python-chess"
-Documentation = "https://python-chess.readthedocs.io"
 Changelog = "https://github.com/niklasf/python-chess/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 lz4 = ["lz4>=4.0,<5"]
 
 [dependency-groups]
-docs = [
-    "sphinx>=8.1,<10.0",
-    "sphinxcontrib-jquery~=4.1",
-    "sphinx-rtd-theme~=3.0",
-]
 typing = [
     "mypy~=2.4",
     "pyright~=1.1.414",
@@ -53,7 +47,6 @@ lint = [
 ]
 dev = [
     "twine~=7.0",
-    { include-group = "docs" },
     { include-group = "lint" },
     { include-group = "typing" },
 ]

@@ -15,13 +15,7 @@ __pycache__/
 dist/
 build/
 *.egg-info/
-docs/_build/
 
-data/gaviota/*.gtb.cp4
-data/syzygy/regular/*.rtb[wz]
-data/syzygy/suicide/*.stb[wz]
-data/syzygy/atomic/*.atb[wz]
-data/syzygy/giveaway/*.[gs]tb[wz]
 
 fuzz/corpus
 crash-*
