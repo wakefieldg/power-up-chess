@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 import powerup_chess as chess
 
-from server.app import App, allowed_players, make_handler
+from server.app import App, allowed_bots, make_handler
 from server.auth import COOKIE_NAME, Auth
 from server.game import Game
 from server.registry import GameRegistry, RegistryFull
@@ -32,13 +32,12 @@ def wait_for(predicate, timeout=10.0):
 class GameSeatTestCase(unittest.TestCase):
     def test_seats_and_turns(self):
         game = Game()
-        tw = game.claim_seat(W, "Alice")
-        self.assertIsNotNone(tw)
-        self.assertIsNone(game.claim_seat(W, "Mallory"))  # taken
-        tb = game.claim_seat(B, "Bob")
-        self.assertEqual(game.seats_for(tw), {W})
-        self.assertEqual(game.seats_for(tb), {B})
-        self.assertEqual(game.seats_for("bogus"), set())
+        self.assertTrue(game.claim_seat(W, "Gideon"))
+        self.assertFalse(game.claim_seat(W, "Olly"))  # taken
+        self.assertTrue(game.claim_seat(B, "Olly"))
+        self.assertEqual(game.seats_for("Gideon"), {W})
+        self.assertEqual(game.seats_for("Olly"), {B})
+        self.assertEqual(game.seats_for("Mallory"), set())
         self.assertEqual(game.seats_for(None), set())
         self.assertEqual(game.player_move(E2, E4, set()), "Not your turn")  # spectator
         self.assertEqual(game.player_move(E7, E5, {B}), "Not your turn")
@@ -47,20 +46,20 @@ class GameSeatTestCase(unittest.TestCase):
         self.assertEqual(game.player_move(E2, E4, {W}), "Illegal move")
         state = game.state_for({W})
         self.assertTrue(state["my_turn"])
-        self.assertEqual(state["labels"], {"white": "Alice", "black": "Bob"})
+        self.assertEqual(state["labels"], {"white": "Gideon", "black": "Olly"})
         self.assertEqual(state["last_move"], [E7, E5])
         self.assertFalse(game.state_for({B})["my_turn"])
         self.assertEqual(game.state_for({B})["moves"], {})
 
-    def test_one_token_both_seats(self):
+    def test_one_user_both_seats(self):
         game = Game()
-        token = game.claim_seat(W)
-        self.assertEqual(game.claim_seat(B, token=token), token)
-        self.assertEqual(game.seats_for(token), {W, B})
+        game.claim_seat(W, "Gideon")
+        self.assertTrue(game.claim_seat(B, "Gideon"))
+        self.assertEqual(game.seats_for("Gideon"), {W, B})
 
     def test_bot_seat_cannot_be_claimed(self):
         game = Game("human", "random")
-        self.assertIsNone(game.claim_seat(B))
+        self.assertFalse(game.claim_seat(B, "Olly"))
         game.close()
 
     def test_since_version(self):
@@ -68,13 +67,13 @@ class GameSeatTestCase(unittest.TestCase):
         state = game.state_for(set())
         self.assertEqual(game.state_for(set(), since=state["version"]),
                          {"version": state["version"], "unchanged": True})
-        token = game.claim_seat(W)
-        self.assertNotIn("unchanged", game.state_for(game.seats_for(token), since=state["version"]))
+        game.claim_seat(W, "Gideon")
+        self.assertNotIn("unchanged", game.state_for({W}, since=state["version"]))
 
     def test_takeback_needs_agreement(self):
         game = Game()
-        game.claim_seat(W)
-        game.claim_seat(B)
+        game.claim_seat(W, "Gideon")
+        game.claim_seat(B, "Olly")
         game.player_move(E2, E4, {W})
         self.assertEqual(game.undo({B}), "You have no move to take back")
         self.assertIsNone(game.undo({W}))  # request
@@ -87,8 +86,8 @@ class GameSeatTestCase(unittest.TestCase):
 
     def test_takeback_request_cleared_by_move(self):
         game = Game()
-        game.claim_seat(W)
-        game.claim_seat(B)
+        game.claim_seat(W, "Gideon")
+        game.claim_seat(B, "Olly")
         game.player_move(E2, E4, {W})
         game.undo({W})
         game.player_move(E7, E5, {B})  # declines by playing on
@@ -96,8 +95,8 @@ class GameSeatTestCase(unittest.TestCase):
 
     def test_takeback_after_opponent_replied(self):
         game = Game()
-        game.claim_seat(W)
-        game.claim_seat(B)
+        game.claim_seat(W, "Gideon")
+        game.claim_seat(B, "Olly")
         game.player_move(E2, E4, {W})
         game.player_move(E7, E5, {B})
         game.undo({W})
@@ -106,7 +105,7 @@ class GameSeatTestCase(unittest.TestCase):
 
     def test_resign(self):
         game = Game()
-        game.claim_seat(W)
+        game.claim_seat(W, "Gideon")
         self.assertEqual(game.resign(set()), "Only a player can resign")
         self.assertIsNone(game.resign({W}))
         state = game.state_for({W})
@@ -117,7 +116,7 @@ class GameSeatTestCase(unittest.TestCase):
 
     def test_human_vs_bot_undo(self):
         game = Game("human", "greedy")
-        game.claim_seat(W)
+        game.claim_seat(W, "Gideon")
         game.player_move(E2, E4, {W})
         self.assertTrue(wait_for(lambda: len(game.board.move_stack) == 2))
         self.assertIsNone(game.undo({W}))
@@ -137,9 +136,10 @@ class GameSeatTestCase(unittest.TestCase):
 class RegistryTestCase(unittest.TestCase):
     def test_create_get_limit(self):
         reg = GameRegistry(max_games=2)
-        game, token = reg.create("human", "human", [W], "Alice")
+        game = reg.create("human", "human", {W: "Gideon", B: "Olly"})
         self.assertIs(reg.get(game.id), game)
-        self.assertEqual(game.seats_for(token), {W})
+        self.assertEqual(game.seats_for("Gideon"), {W})
+        self.assertEqual(game.seats_for("Olly"), {B})
         reg.create("human", "human")
         with self.assertRaises(RegistryFull):
             reg.create("human", "human")
@@ -147,9 +147,9 @@ class RegistryTestCase(unittest.TestCase):
 
     def test_reap_idle_and_finished(self):
         reg = GameRegistry(idle_timeout=100, finished_timeout=10)
-        idle, _ = reg.create("human", "human")
-        done, token = reg.create("human", "human", [W])
-        done.resign(done.seats_for(token))
+        idle = reg.create("human", "human")
+        done = reg.create("human", "human", {W: "Gideon"})
+        done.resign({W})
         now = time.time()
         self.assertEqual(reg.reap(now + 5), [])
         self.assertEqual(reg.reap(now + 20), [done.id])
@@ -159,37 +159,51 @@ class RegistryTestCase(unittest.TestCase):
 
 
 class AuthTestCase(unittest.TestCase):
-    def test_sessions(self):
-        auth = Auth("hunter22", session_ttl=60)
-        cookie = auth.new_session(now=1000)
-        self.assertTrue(auth.valid_session(cookie, now=1030))
-        self.assertFalse(auth.valid_session(cookie, now=1061))
-        expiry, sig = cookie.split(".")
-        self.assertFalse(auth.valid_session(f"{int(expiry) + 999}.{sig}", now=1030))  # tampered
-        self.assertFalse(auth.valid_session("", now=1030))
-        self.assertFalse(auth.valid_session("garbage", now=1030))
-        self.assertFalse(Auth("hunter22").valid_session(cookie, now=1030))  # other key
+    USERS = ["Gideon", "Olly"]
 
-    def test_password_and_rate_limit(self):
-        auth = Auth("hunter22", max_failures_per_ip=3, max_failures_total=5, window=60)
-        self.assertTrue(auth.check_password("hunter22", "1.1.1.1", now=0))
-        for _ in range(3):
-            self.assertFalse(auth.check_password("nope", "1.1.1.1", now=0))
+    def test_sessions(self):
+        auth = Auth("hunter22", self.USERS, session_ttl=60)
+        cookie = auth.new_session("Olly", now=1000)
+        self.assertEqual(auth.session_user(cookie, now=1030), "Olly")
+        self.assertIsNone(auth.session_user(cookie, now=1061))
+        user, expiry, sig = cookie.split(".")
+        self.assertIsNone(auth.session_user(f"Gideon.{expiry}.{sig}", now=1030))  # other user, same signature
+        self.assertIsNone(auth.session_user(f"{user}.{int(expiry) + 999}.{sig}", now=1030))  # tampered
+        self.assertIsNone(auth.session_user("", now=1030))
+        self.assertIsNone(auth.session_user("garbage", now=1030))
+        self.assertIsNone(Auth("hunter22", self.USERS).session_user(cookie, now=1030))  # other key
+        self.assertIsNone(Auth("hunter22", ["Gideon"], session_ttl=60).session_user(cookie, now=1030))
+
+    def test_user_names(self):
+        with self.assertRaises(ValueError):
+            Auth("hunter22", ["Gid.eon"])  # a dot would break the cookie format
+        with self.assertRaises(ValueError):
+            Auth("hunter22", ["Olly", "olly"])
+        with self.assertRaises(ValueError):
+            Auth("hunter22", [])
+
+    def test_login_and_rate_limit(self):
+        auth = Auth("hunter22", self.USERS, max_failures_per_ip=3, max_failures_total=5, window=60)
+        self.assertEqual(auth.check_login("gideon", "hunter22", "1.1.1.1", now=0), "Gideon")
+        self.assertIsNone(auth.check_login("Mallory", "hunter22", "1.1.1.1", now=0))  # not a user
+        for _ in range(2):
+            self.assertIsNone(auth.check_login("Olly", "nope", "1.1.1.1", now=0))
         self.assertTrue(auth.blocked("1.1.1.1", now=1))
         self.assertFalse(auth.blocked("2.2.2.2", now=1))
         self.assertFalse(auth.blocked("1.1.1.1", now=61))  # window passed
-        for _ in range(5):
-            auth.check_password("nope", "3.3.3.%d" % _, now=100)
+        for i in range(5):
+            auth.check_login("Olly", "nope", "3.3.3.%d" % i, now=100)
         self.assertTrue(auth.blocked("9.9.9.9", now=101))  # global limit
 
 
 class HTTPTestCase(unittest.TestCase):
-    """A live server on a random port, driven by several clients."""
+    """A live server on a random port, driven by several browser sessions."""
 
     def setUp(self):
         factory = functools.partial(Game, bot_vs_bot_delay=0.05, chain_delay=0)
         self.registry = GameRegistry(max_games=5, game_factory=factory)
-        app = App(self.registry, Auth("correct horse", max_failures_per_ip=3), allowed_players(4))
+        auth = Auth("correct horse", ["Gideon", "Olly"], max_failures_per_ip=3)
+        app = App(self.registry, auth, allowed_bots(4))
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -201,13 +215,11 @@ class HTTPTestCase(unittest.TestCase):
         for game in self.registry.games():
             game.close()
 
-    def request(self, method, path, body=None, cookie=None, token=None, headers=None):
+    def request(self, method, path, body=None, cookie=None, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         hdrs = dict(headers or {})
         if cookie:
             hdrs["Cookie"] = f"{COOKIE_NAME}={cookie}"
-        if token:
-            hdrs["X-Seat-Token"] = token
         data = None
         if body is not None:
             data = urlencode(body)
@@ -219,8 +231,8 @@ class HTTPTestCase(unittest.TestCase):
         payload = json.loads(raw) if res.getheader("Content-Type", "").startswith("application/json") else raw
         return res, payload
 
-    def login(self):
-        res, _ = self.request("POST", "/login", {"password": "correct horse"})
+    def login(self, user):
+        res, _ = self.request("POST", "/login", {"user": user, "password": "correct horse"})
         self.assertEqual(res.status, 303)
         set_cookie = res.getheader("Set-Cookie")
         self.assertIn("HttpOnly", set_cookie)
@@ -228,114 +240,122 @@ class HTTPTestCase(unittest.TestCase):
         self.assertIn("SameSite=Lax", set_cookie)
         return set_cookie.split(";")[0].split("=", 1)[1]
 
+    def move(self, gid, cookie, frm, to):
+        return self.request("POST", f"/api/games/{gid}/move", {"from": frm, "to": to}, cookie=cookie)[1]
+
     def test_requires_login(self):
         res, _ = self.request("GET", "/")
         self.assertEqual(res.status, 303)
         self.assertEqual(res.getheader("Location"), "/login")
         res, body = self.request("GET", "/api/games")
         self.assertEqual(res.status, 401)
-        res, _ = self.request("POST", "/api/games", {"white": "human", "black": "human"})
+        res, _ = self.request("POST", "/api/games", {"white": "Gideon", "black": "Olly"})
         self.assertEqual(res.status, 401)
-        res, _ = self.request("GET", "/api/games", cookie="123.forged")
+        res, _ = self.request("GET", "/api/games", cookie="Gideon.99999999999.forged")
         self.assertEqual(res.status, 401)
         res, page = self.request("GET", "/login")
         self.assertEqual(res.status, 200)
-        self.assertIn(b"password", page)
+        self.assertIn(b'<option value="Gideon">Gideon</option><option value="Olly">Olly</option>', page)
 
-    def test_wrong_password_and_lockout(self):
-        for _ in range(3):
-            res, _ = self.request("POST", "/login", {"password": "wrong"})
+    def test_wrong_password_unknown_user_and_lockout(self):
+        res, _ = self.request("POST", "/login", {"user": "Mallory", "password": "correct horse"})
+        self.assertEqual(res.status, 401)
+        for _ in range(2):
+            res, _ = self.request("POST", "/login", {"user": "Olly", "password": "wrong"})
             self.assertEqual(res.status, 401)
-        res, _ = self.request("POST", "/login", {"password": "correct horse"})
+        res, _ = self.request("POST", "/login", {"user": "Olly", "password": "correct horse"})
         self.assertEqual(res.status, 429)  # locked out, even with the right password
         # Behind a local tunnel the client address comes from X-Forwarded-For.
-        res, _ = self.request("POST", "/login", {"password": "correct horse"},
+        res, _ = self.request("POST", "/login", {"user": "Olly", "password": "correct horse"},
                               headers={"X-Forwarded-For": "203.0.113.7"})
         self.assertEqual(res.status, 303)
 
-    def test_two_humans_spectator_and_bot_game(self):
-        alice, bob, carol = self.login(), self.login(), self.login()
-        res, page = self.request("GET", "/", cookie=alice)
+    def test_gideon_vs_olly_from_separate_sessions(self):
+        gideon, olly = self.login("Gideon"), self.login("Olly")
+        gideon_phone = self.login("Gideon")  # the same user in a second browser
+        res, page = self.request("GET", "/", cookie=olly)
         self.assertEqual(res.status, 200)
-        self.assertIn(b"Power-Up Chess", page)
+        self.assertIn(b'const ME = "Olly";', page)
 
-        # Alice creates a human game as White; Bob joins as Black.
-        res, created = self.request("POST", "/api/games", {"white": "human", "black": "human",
-                                                           "seat": "white", "name": "Alice"}, cookie=alice)
+        res, created = self.request("POST", "/api/games", {"white": "Gideon", "black": "Olly"}, cookie=gideon)
         self.assertEqual(res.status, 200, created)
-        gid, ta = created["id"], created["token"]
-        res, joined = self.request("POST", f"/api/games/{gid}/join", {"color": "black", "name": "<b>Bob</b>"},
-                                   cookie=bob)
-        self.assertEqual(res.status, 200, joined)
-        tb = joined["token"]
-        res, _ = self.request("POST", f"/api/games/{gid}/join", {"color": "black"}, cookie=carol)
-        self.assertEqual(res.status, 409)
+        gid = created["id"]
 
-        # Carol (spectator) cannot move; Bob cannot move White's pieces.
-        _, state = self.request("POST", f"/api/games/{gid}/move", {"from": E2, "to": E4}, cookie=carol)
-        self.assertEqual(state["status"], "Not your turn")
-        _, state = self.request("POST", f"/api/games/{gid}/move", {"from": E2, "to": E4}, cookie=bob, token=tb)
-        self.assertEqual(state["status"], "Not your turn")
-        _, state = self.request("POST", f"/api/games/{gid}/move", {"from": E2, "to": E4}, cookie=alice, token=ta)
+        # Olly sees the game in the lobby with his seat, and cannot move White.
+        _, lobby = self.request("GET", "/api/games", cookie=olly)
+        self.assertEqual(lobby["me"], "Olly")
+        self.assertEqual(lobby["users"], ["Gideon", "Olly"])
+        game = next(g for g in lobby["games"] if g["id"] == gid)
+        self.assertEqual(game["seats"], {"white": "Gideon", "black": "Olly"})
+        self.assertEqual(game["labels"], {"white": "Gideon", "black": "Olly"})
+        self.assertEqual(self.move(gid, olly, E2, E4)["status"], "Not your turn")
+        _, state = self.request("GET", f"/api/games/{gid}/state", cookie=gideon)
+        self.assertFalse(state["can_undo"])  # nothing to take back yet
+
+        # Gideon moves from his second browser; Olly replies.
+        state = self.move(gid, gideon_phone, E2, E4)
         self.assertEqual(state["status"], "Black to move")
-        _, state = self.request("GET", f"/api/games/{gid}/state", cookie=bob, token=tb)
+        _, state = self.request("GET", f"/api/games/{gid}/state", cookie=olly)
         self.assertTrue(state["my_turn"])
         self.assertEqual(state["my_colors"], ["black"])
-        self.assertEqual(state["labels"]["black"], "<b>Bob</b>")  # escaped by the page, not mangled here
-        _, again = self.request("GET", f"/api/games/{gid}/state?since={state['version']}", cookie=bob, token=tb)
+        _, again = self.request("GET", f"/api/games/{gid}/state?since={state['version']}", cookie=olly)
         self.assertEqual(again, {"version": state["version"], "unchanged": True})
+        _, state = self.request("GET", f"/api/games/{gid}/state", cookie=olly)
+        self.assertFalse(state["can_undo"])  # Olly has not moved yet
+        self.assertIsNone(self.move(gid, olly, E7, E5).get("error"))
+        _, state = self.request("GET", f"/api/games/{gid}/state", cookie=gideon)
+        self.assertTrue(state["my_turn"])
+        self.assertEqual(state["last_move"], [E7, E5])
 
-        # Carol starts a bot game to watch; both games run at once.
-        res, bot_game = self.request("POST", "/api/games", {"white": "random", "black": "greedy", "seat": "none"},
-                                     cookie=carol)
-        self.assertEqual(res.status, 200, bot_game)
-        self.assertIsNone(bot_game["token"])
-        bid = bot_game["id"]
-        self.assertTrue(wait_for(lambda: self.request("GET", f"/api/games/{bid}/state", cookie=carol)[1]["squares"]
-                                 and len(self.registry.get(bid).board.move_stack) >= 3))
-        _, state = self.request("POST", f"/api/games/{bid}/undo", {}, cookie=carol)
-        self.assertEqual(state["status"], "Only a player can undo")
-        res, bad = self.request("POST", "/api/games", {"white": "random", "black": "human", "seat": "white"},
-                                cookie=carol)
-        self.assertEqual(res.status, 400)
-        res, bad = self.request("POST", "/api/games", {"white": "ab5", "black": "human"}, cookie=carol)
-        self.assertEqual(res.status, 400)  # above --max-bot-depth
+        # Takeback: Gideon asks, Olly accepts.
+        _, state = self.request("POST", f"/api/games/{gid}/undo", {}, cookie=gideon)
+        self.assertEqual(state["takeback_request"], "white")
+        _, state = self.request("GET", f"/api/games/{gid}/state", cookie=olly)
+        self.assertIn("White: Gideon, Black: Olly", state["transcript"])
+        _, state = self.request("POST", f"/api/games/{gid}/undo", {}, cookie=olly)
+        self.assertEqual(state["squares"], self.registry.get(gid).state_for(set())["squares"])
+        self.assertEqual(len(self.registry.get(gid).board.move_stack), 0)
 
-        _, lobby = self.request("GET", "/api/games", cookie=alice)
-        self.assertEqual({g["id"] for g in lobby["games"]}, {gid, bid})
-        self.assertNotIn("ab5", lobby["players"])
-
-        # Bob resigns; the game shows as over in the lobby.
-        _, state = self.request("POST", f"/api/games/{gid}/resign", {}, cookie=bob, token=tb)
+        # Olly resigns; the lobby shows it as over.
+        _, state = self.request("POST", f"/api/games/{gid}/resign", {}, cookie=olly)
         self.assertTrue(state["game_over"])
-        _, lobby = self.request("GET", "/api/games", cookie=alice)
-        self.assertTrue(next(g for g in lobby["games"] if g["id"] == gid)["game_over"])
+        self.assertIn("Black resigned", state["status"])
 
-        res, _ = self.request("GET", "/api/games/nosuchgame/state", cookie=alice)
+    def test_other_modes(self):
+        gideon, olly = self.login("Gideon"), self.login("Olly")
+        # Human vs bot: Olly against a bot; Gideon can only watch it.
+        _, vs_bot = self.request("POST", "/api/games", {"white": "Olly", "black": "greedy"}, cookie=olly)
+        self.assertEqual(self.move(vs_bot["id"], gideon, E2, E4)["status"], "Not your turn")
+        self.move(vs_bot["id"], olly, E2, E4)
+        game = self.registry.get(vs_bot["id"])
+        self.assertTrue(wait_for(lambda: len(game.board.move_stack) == 2))
+        # Bot vs bot: anyone watches, nobody can undo.
+        _, bots = self.request("POST", "/api/games", {"white": "random", "black": "greedy"}, cookie=gideon)
+        game = self.registry.get(bots["id"])
+        self.assertTrue(wait_for(lambda: len(game.board.move_stack) >= 3))
+        _, state = self.request("POST", f"/api/games/{bots['id']}/undo", {}, cookie=gideon)
+        self.assertEqual(state["status"], "Only a player can undo")
+        # Both sides yourself: free undo.
+        _, solo = self.request("POST", "/api/games", {"white": "gideon", "black": "Gideon"}, cookie=gideon)
+        self.move(solo["id"], gideon, E2, E4)
+        self.move(solo["id"], gideon, E7, E5)
+        _, state = self.request("GET", f"/api/games/{solo['id']}/state", cookie=gideon)
+        self.assertEqual(state["my_colors"], ["white", "black"])
+        self.request("POST", f"/api/games/{solo['id']}/undo", {}, cookie=gideon)
+        self.assertEqual(len(self.registry.get(solo["id"]).board.move_stack), 1)
+        # Bad choices.
+        for white, black in [("Mallory", "Olly"), ("human", "Olly"), ("ab5", "Olly"), ("", "")]:
+            res, body = self.request("POST", "/api/games", {"white": white, "black": black}, cookie=gideon)
+            self.assertEqual(res.status, 400, (white, black, body))
+        _, lobby = self.request("GET", "/api/games", cookie=gideon)
+        self.assertNotIn("ab5", lobby["bots"])
+        self.assertNotIn("human", lobby["bots"])
+        res, _ = self.request("GET", "/api/games/nosuchgame/state", cookie=gideon)
         self.assertEqual(res.status, 404)
 
-    def test_seat_choice_must_match_players(self):
-        cookie = self.login()
-        for white, black, seat in [("random", "greedy", "white"), ("random", "greedy", "both"),
-                                   ("human", "greedy", "black"), ("human", "greedy", "both"),
-                                   ("human", "human", "sideways")]:
-            res, body = self.request("POST", "/api/games", {"white": white, "black": black, "seat": seat},
-                                     cookie=cookie)
-            self.assertEqual(res.status, 400, (white, black, seat, body))
-        res, created = self.request("POST", "/api/games", {"white": "random", "black": "greedy", "seat": "none"},
-                                    cookie=cookie)
-        self.assertEqual(res.status, 200)
-        self.assertIsNone(created["token"])
-        res, created = self.request("POST", "/api/games", {"white": "human", "black": "human", "seat": "both",
-                                                           "name": "Hotseat"}, cookie=cookie)
-        self.assertEqual(res.status, 200)
-        _, state = self.request("GET", f"/api/games/{created['id']}/state", cookie=cookie, token=created["token"])
-        self.assertEqual(state["my_colors"], ["white", "black"])
-        self.assertEqual(state["open_seats"], [])
-
     def test_body_limit(self):
-        cookie = self.login()
-        res, _ = self.request("POST", "/api/games", {"white": "human", "black": "human", "x": "y" * 10000},
+        cookie = self.login("Gideon")
+        res, _ = self.request("POST", "/api/games", {"white": "Gideon", "black": "Olly", "x": "y" * 10000},
                               cookie=cookie)
         self.assertEqual(res.status, 413)
 

@@ -3,9 +3,9 @@
 Used by the multi-game server (``server.app``) and by the single-game local
 GUI (``minimal_web_gui.py``).
 
-Seats: each human colour has a seat that a viewer claims with
-:meth:`Game.claim_seat`, receiving a random token. Methods that act on the
-game take ``colors``, the set of colours the caller holds (from
+Seats: each human colour has a seat owned by a named user (the logged-in
+user on the server), given with :meth:`Game.claim_seat`. Methods that act
+on the game take ``colors``, the set of colours the caller owns (from
 :meth:`Game.seats_for`); the local GUI passes both colours. Everyone else is
 a spectator.
 
@@ -16,9 +16,7 @@ which discards any bot move still being computed for the old position.
 
 from __future__ import annotations
 
-import hmac
 import random
-import secrets
 import threading
 import time
 
@@ -34,20 +32,12 @@ COLORS_BY_NAME = {name: color for color, name in COLOR_NAMES.items()}
 BOT_VS_BOT_DELAY = 0.5  # seconds per move, so bot games are watchable
 CHAIN_DELAY = 2.0  # seconds before each follow-up ply of a bot's multi-ply turn
                    # (knight multi-jump, rook teleport/decline), so a human sees the chain
-MAX_NAME = 24
 
 # The C engine lazily initialises process-wide tables (attack tables, endgame
 # table classes) without locking, so searches from different games must not
 # overlap. Searches up to depth 4 take well under a second, so one at a time
 # is fine.
 SEARCH_LOCK = threading.Lock()
-
-
-def clean_name(name: str | None) -> str:
-    """A display name: printable, single line, at most MAX_NAME characters."""
-    if not name:
-        return ""
-    return "".join(ch for ch in name if ch.isprintable()).strip()[:MAX_NAME]
 
 
 class Game:
@@ -70,26 +60,22 @@ class Game:
 
     # --- seats --------------------------------------------------------------
 
-    def claim_seat(self, color: chess.Color, name: str = "", token: str | None = None) -> str | None:
-        """Take the open human seat for ``color``; returns the seat token, or
-        None if that colour is a bot or already taken. Passing an existing
-        ``token`` adds the seat to it (one device playing both sides)."""
+    def claim_seat(self, color: chess.Color, owner: str) -> bool:
+        """Give the open human seat for ``color`` to ``owner``; False if that
+        colour is a bot or already taken. One owner may hold both seats."""
         with self.lock:
-            if self.players[color] != "human" or self.seats[color] is not None:
-                return None
-            token = token or secrets.token_urlsafe(16)
-            self.seats[color] = token
-            self.names[color] = clean_name(name)
+            if not owner or self.players[color] != "human" or self.seats[color] is not None:
+                return False
+            self.seats[color] = owner
             self._changed_locked()
-            return token
+            return True
 
-    def seats_for(self, token: str | None) -> set[chess.Color]:
-        """The colours whose seat ``token`` holds (empty for spectators)."""
-        if not token:
+    def seats_for(self, owner: str | None) -> set[chess.Color]:
+        """The colours whose seat ``owner`` holds (empty for spectators)."""
+        if not owner:
             return set()
         with self.lock:
-            return {color for color, seat in self.seats.items()
-                    if seat is not None and hmac.compare_digest(seat, token)}
+            return {color for color, seat in self.seats.items() if seat == owner}
 
     def open_seats_locked(self) -> list[chess.Color]:
         return [color for color in chess.COLORS if self.players[color] == "human" and self.seats[color] is None]
@@ -104,7 +90,6 @@ class Game:
             self.bots = {color: bots.make_bot(name, random.Random(), tb=True)
                          for color, name in self.players.items() if name != "human"}
             self.seats: dict[chess.Color, str | None] = {chess.WHITE: None, chess.BLACK: None}
-            self.names: dict[chess.Color, str] = {chess.WHITE: "", chess.BLACK: ""}
             self.board = chess.Board()
             self.events: list[str] = []
             self.epoch += 1
@@ -237,6 +222,14 @@ class Game:
             replay.push(move)
         return False
 
+    def _can_undo_locked(self, mine: set[chess.Color], humans: set[chess.Color]) -> bool:
+        if not mine or not self.board.move_stack:
+            return False
+        if len(humans) == 1 or mine == humans:
+            return True
+        (me,) = mine  # between two people: accept theirs, or ask once I have moved
+        return (self.takeback_request is not None and self.takeback_request != me) or self._has_moved_locked(me)
+
     def resign(self, colors: set[chess.Color]) -> str | None:
         with self.lock:
             mine = [color for color in colors if self.players[color] == "human"]
@@ -312,16 +305,14 @@ class Game:
         kind = self.players[color]
         if kind != "human":
             return PLAYERS[kind]
-        if self.seats[color] is None:
-            return "Open seat"
-        return self.names[color] or "Anonymous"
+        return self.seats[color] or "Open seat"
 
     def transcript_locked(self, status: str) -> str:
         """A copyable plain-text record of the game, for bug reports."""
         board = self.board
         lines = ["Power-Up Chess transcript",
                  f"python-chess {chess.__version__} (power-up fork)",
-                 f"White: {PLAYERS[self.players[chess.WHITE]]}, Black: {PLAYERS[self.players[chess.BLACK]]}",
+                 f"White: {self.label_locked(chess.WHITE)}, Black: {self.label_locked(chess.BLACK)}",
                  f"Start FEN: {board.root().fen()}", "", "Moves:"]
         replay = board.root()
         for ply, move in enumerate(board.move_stack, 1):
@@ -342,7 +333,9 @@ class Game:
         return {"id": self.id,
                 "players": {COLOR_NAMES[c]: self.players[c] for c in chess.COLORS},
                 "labels": {COLOR_NAMES[c]: self.label_locked(c) for c in chess.COLORS},
+                "seats": {COLOR_NAMES[c]: self.seats[c] for c in chess.COLORS},
                 "open_seats": [COLOR_NAMES[c] for c in self.open_seats_locked()],
+                "thinking": self.thinking, "bot_error": self.bot_error is not None,
                 "ply": len(self.board.move_stack), "move_number": self.board.fullmove_number,
                 "turn": COLOR_NAMES[self.board.turn], "game_over": self.over_locked(),
                 "status": self.status_locked(), "created": self.created, "last_activity": self.last_activity}
@@ -394,7 +387,7 @@ class Game:
                 "my_colors": [COLOR_NAMES[c] for c in chess.COLORS if c in mine],
                 "turn": COLOR_NAMES[self.board.turn],
                 "takeback_request": COLOR_NAMES.get(self.takeback_request),
-                "can_undo": bool(mine) and not game_over and bool(self.board.move_stack),
+                "can_undo": self._can_undo_locked(mine, humans) and not game_over,
                 "can_resign": bool(mine) and not game_over,
                 "thinking": self.thinking, "my_turn": my_turn, "human_to_move": my_turn, "game_over": game_over,
                 "bot_pending": not game_over and self.thinking and self.bot_error is None,

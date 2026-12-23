@@ -20,6 +20,9 @@
   #games li .who { font-size: 14px; }
   #games li .meta { font-size: 12px; color: #999; margin-top: 3px; }
   #games li .open { color: #7d7; }
+  #games li.mine { border-left-color: #557; }
+  #games li .yourmove { color: #fc6; font-weight: bold; }
+  #newgame .who-plays { color: #aaa; font-size: 13px; margin: 4px 0 2px; }
   #games .empty { color: #888; font-size: 14px; cursor: default; background: none; }
   #newgame { background: #2c2c2c; border-radius: 6px; padding: 10px; font-size: 14px; }
   #newgame label { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; }
@@ -73,7 +76,7 @@
 <body>
 <header>
   <h1>Power-Up Chess</h1>
-  <label>Your name <input id="name" maxlength="24" placeholder="Anonymous"></label>
+  <span id="me"></span>
   <form method="post" action="/logout" style="margin:0"><button type="submit">Log out</button></form>
 </header>
 <div id="layout">
@@ -84,8 +87,9 @@
       <h2>New game</h2>
       <label>White <select id="new-white"></select></label>
       <label>Black <select id="new-black"></select></label>
-      <label>You play <select id="new-seat"></select></label>
+      <div class="who-plays" id="who-plays"></div>
       <button onclick="createGame()">Create</button>
+      <button onclick="swapNew()" title="Swap sides">&#8644; Swap</button>
       <div id="newgame-msg" class="meta" style="color:#f88;font-size:13px"></div>
     </div>
   </div>
@@ -102,8 +106,6 @@
           <div class="blastrow" id="blast-b"></div>
           <div class="hint">Once per game: click your king, then click it again to blast every adjacent piece.</div>
           <div id="actions">
-            <button id="join-white" onclick="join('white')">Join as White</button>
-            <button id="join-black" onclick="join('black')">Join as Black</button>
             <button id="undo" onclick="act('undo')">Undo</button>
             <button id="resign" onclick="if (confirm('Resign this game?')) act('resign')">Resign</button>
             <button onclick="copyLink()">Copy link</button>
@@ -117,36 +119,22 @@
 </div>
 <script>
 const PIECES = __PIECES__;
-const PLAYERS = __PLAYERS__;
+const BOTS = __BOTS__;      // bot key -> label
+const USERS = __USERS__;    // user names sharing the password
+const ME = __ME__;          // the logged-in user
 let gameId = null;       // game being viewed
 let current = null;      // last full state of that game
 let selected = null;
 let gameTimer = null, lobbyTimer = null;
 
-// --- seat tokens and name, kept in this browser ------------------------------
-function tokens() { try { return JSON.parse(localStorage.getItem("pup_tokens") || "{}"); } catch (e) { return {}; } }
-function tokenFor(id) { return tokens()[id] || ""; }
-function saveToken(id, token) {
-  const t = tokens(); t[id] = token; localStorage.setItem("pup_tokens", JSON.stringify(t));
-}
-function pruneTokens(liveIds) {
-  const t = tokens(), live = new Set(liveIds);
-  for (const id of Object.keys(t)) if (!live.has(id)) delete t[id];
-  localStorage.setItem("pup_tokens", JSON.stringify(t));
-}
-const nameBox = document.getElementById("name");
-nameBox.value = localStorage.getItem("pup_name") || "";
-nameBox.onchange = () => localStorage.setItem("pup_name", nameBox.value.trim());
+document.getElementById("me").textContent = "Logged in as " + ME;
 
 // --- API ---------------------------------------------------------------------
-async function api(path, body, id) {
-  const headers = {};
-  const token = id ? tokenFor(id) : "";
-  if (token) headers["X-Seat-Token"] = token;
-  const opts = {headers};
+async function api(path, body) {
+  const opts = {};
   if (body !== undefined) {
     opts.method = "POST";
-    headers["Content-Type"] = "application/x-www-form-urlencoded";
+    opts.headers = {"Content-Type": "application/x-www-form-urlencoded"};
     opts.body = new URLSearchParams(body).toString();
   }
   const res = await fetch(path, opts);
@@ -156,48 +144,67 @@ async function api(path, body, id) {
   return data;
 }
 
-// --- lobby -------------------------------------------------------------------
+// --- new game: each side is a user (who then owns that seat) or a bot ----------
 function fillSelect(sel, value) {
   sel.innerHTML = "";
-  for (const [key, label] of Object.entries(PLAYERS)) {
-    const opt = document.createElement("option");
-    opt.value = key; opt.textContent = label; sel.appendChild(opt);
+  const groups = [["People", USERS.map(u => [u, u === ME ? `${u} (you)` : u])],
+                  ["Bots", Object.entries(BOTS)]];
+  for (const [title, entries] of groups) {
+    const group = document.createElement("optgroup");
+    group.label = title;
+    for (const [key, label] of entries) {
+      const opt = document.createElement("option");
+      opt.value = key; opt.textContent = label; group.appendChild(opt);
+    }
+    sel.appendChild(group);
   }
   sel.value = value;
 }
-fillSelect(document.getElementById("new-white"), "human");
-fillSelect(document.getElementById("new-black"), "human");
+const opponent = USERS.find(u => u !== ME) || ME;
+fillSelect(document.getElementById("new-white"), ME);
+fillSelect(document.getElementById("new-black"), opponent);
 
-// "You play" offers only the human colours: none with two bots (watch only),
-// that colour with one human, either or both (one device) with two humans.
-function updateSeatChoices() {
-  const white = document.getElementById("new-white").value === "human";
-  const black = document.getElementById("new-black").value === "human";
-  const sel = document.getElementById("new-seat");
-  const previous = sel.value;
-  const choices = [];
-  if (white) choices.push(["white", "White"]);
-  if (black) choices.push(["black", "Black"]);
-  if (white && black) choices.push(["both", "Both (this device)"]);
-  choices.push(["none", white || black ? "Nobody (watch)" : "Nobody (bot game, watch)"]);
-  sel.innerHTML = "";
-  for (const [value, label] of choices) {
-    const opt = document.createElement("option");
-    opt.value = value; opt.textContent = label; sel.appendChild(opt);
-  }
-  sel.value = choices.some(([value]) => value === previous) ? previous : choices[0][0];
-  sel.disabled = choices.length === 1;
+function describeNew() {
+  const white = document.getElementById("new-white").value, black = document.getElementById("new-black").value;
+  const isUser = v => USERS.includes(v);
+  let text;
+  if (white === ME && black === ME) text = "You play both sides.";
+  else if (white === ME) text = "You play White.";
+  else if (black === ME) text = "You play Black.";
+  else if (!isUser(white) && !isUser(black)) text = "Bot game: you watch.";
+  else text = "You watch (the game is for " + [white, black].filter(isUser).join(" and ") + ").";
+  document.getElementById("who-plays").textContent = text;
 }
-document.getElementById("new-white").onchange = updateSeatChoices;
-document.getElementById("new-black").onchange = updateSeatChoices;
-updateSeatChoices();
+document.getElementById("new-white").onchange = describeNew;
+document.getElementById("new-black").onchange = describeNew;
+describeNew();
+
+function swapNew() {
+  const w = document.getElementById("new-white"), b = document.getElementById("new-black");
+  [w.value, b.value] = [b.value, w.value];
+  describeNew();
+}
+
+async function createGame() {
+  const msg = document.getElementById("newgame-msg");
+  msg.textContent = "";
+  const white = document.getElementById("new-white").value, black = document.getElementById("new-black").value;
+  try {
+    const res = await api("/api/games", {white, black});
+    location.hash = "g=" + res.id;
+    refreshLobby();
+  } catch (e) { msg.textContent = e.message; }
+}
+
+// --- lobby -------------------------------------------------------------------
+function myTurn(g) {
+  return !g.game_over && !g.thinking && !g.bot_error && g.players[g.turn] === "human" && g.seats[g.turn] === ME;
+}
 
 async function refreshLobby() {
   clearTimeout(lobbyTimer);
   try {
-    const data = await api("/api/games");
-    renderLobby(data.games);
-    pruneTokens(data.games.map(g => g.id));
+    renderLobby((await api("/api/games")).games);
   } catch (e) { /* keep the old list; retry below */ }
   lobbyTimer = setTimeout(refreshLobby, 3000);
 }
@@ -205,47 +212,35 @@ async function refreshLobby() {
 function renderLobby(games) {
   const list = document.getElementById("games");
   list.innerHTML = "";
+  const waiting = games.filter(myTurn).length;
+  document.title = (waiting ? `(${waiting}) ` : "") + "Power-Up Chess";
   if (!games.length) {
     const li = document.createElement("li");
     li.className = "empty"; li.textContent = "No games yet.";
     list.appendChild(li);
     return;
   }
-  const mine = tokens();
   for (const g of games) {
     const li = document.createElement("li");
-    if (g.id === gameId) li.className = "active";
+    const mine = g.seats.white === ME || g.seats.black === ME;
+    li.className = (g.id === gameId ? "active" : "") + (mine ? " mine" : "");
     const who = document.createElement("div");
     who.className = "who";
     who.textContent = `${g.labels.white} vs ${g.labels.black}`;
     const meta = document.createElement("div");
     meta.className = "meta";
-    const bits = [g.game_over ? g.status.replace(/^Game over: /, "") : `move ${g.move_number}, ${g.turn} to move`];
-    if (mine[g.id]) bits.push("you play");
-    meta.textContent = bits.join(" · ");
-    if (g.open_seats.length) {
-      const open = document.createElement("span");
-      open.className = "open";
-      open.textContent = ` · ${g.open_seats.join(" & ")} open`;
-      meta.appendChild(open);
+    if (myTurn(g)) {
+      const badge = document.createElement("span");
+      badge.className = "yourmove";
+      badge.textContent = "Your move · ";
+      meta.appendChild(badge);
     }
+    const status = g.game_over ? g.status.replace(/^Game over: /, "") : `move ${g.move_number}, ${g.turn} to move`;
+    meta.append(status + (mine ? "" : " · watching"));
     li.append(who, meta);
     li.onclick = () => { location.hash = "g=" + g.id; };
     list.appendChild(li);
   }
-}
-
-async function createGame() {
-  const msg = document.getElementById("newgame-msg");
-  msg.textContent = "";
-  const white = document.getElementById("new-white").value, black = document.getElementById("new-black").value;
-  const seat = document.getElementById("new-seat").value;
-  try {
-    const res = await api("/api/games", {white, black, seat, name: nameBox.value.trim()});
-    if (res.token) saveToken(res.id, res.token);
-    location.hash = "g=" + res.id;
-    refreshLobby();
-  } catch (e) { msg.textContent = e.message; }
 }
 
 // --- the game being viewed ----------------------------------------------------
@@ -268,7 +263,7 @@ async function pollGame() {
   if (!id) return;
   try {
     const since = current && current.id === id ? `?since=${current.version}` : "";
-    const state = await api(`/api/games/${id}/state${since}`, undefined, id);
+    const state = await api(`/api/games/${id}/state${since}`);
     if (id !== gameId) return;  // switched games meanwhile
     if (!state.unchanged) render(state);
   } catch (e) {
@@ -282,19 +277,9 @@ async function pollGame() {
 async function act(action, body = {}) {
   const id = gameId;
   try {
-    const state = await api(`/api/games/${id}/${action}`, body, id);
+    const state = await api(`/api/games/${id}/${action}`, body);
     selected = null;
     if (id === gameId) render(state);
-  } catch (e) { document.getElementById("status").textContent = e.message; }
-}
-
-async function join(color) {
-  const id = gameId;
-  try {
-    const res = await api(`/api/games/${id}/join`, {color, name: nameBox.value.trim()}, id);
-    saveToken(id, res.token);
-    current = null;
-    pollGame(); refreshLobby();
   } catch (e) { document.getElementById("status").textContent = e.message; }
 }
 
@@ -361,8 +346,6 @@ function render(state) {
     row.innerHTML = PIECES[color + "K"]
       + `<div>${key[0].toUpperCase() + key.slice(1)}<br><span class="tag">${available ? "available" : "used"}</span></div>`;
   }
-  for (const color of ["white", "black"])
-    document.getElementById("join-" + color).classList.toggle("hidden", !state.open_seats.includes(color));
   const undo = document.getElementById("undo");
   undo.classList.toggle("hidden", !state.can_undo);
   const humans = ["white", "black"].filter(c => state.players[c] === "human");
