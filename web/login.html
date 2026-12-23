@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power-Up Chess: log in</title>
+<style>
+  body { font-family: sans-serif; background: #222; color: #eee; display: flex;
+         justify-content: center; align-items: center; min-height: 90vh; margin: 0; }
+  form { background: #2c2c2c; padding: 28px 32px; border-radius: 8px; display: flex;
+         flex-direction: column; gap: 12px; min-width: 260px; }
+  h1 { margin: 0 0 4px; font-size: 22px; font-weight: normal; }
+  input, button { font-size: 16px; padding: 8px; }
+  .msg { color: #f88; min-height: 1em; font-size: 14px; }
+</style>
+</head>
+<body>
+<form method="post" action="/login">
+  <h1>Power-Up Chess</h1>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+  <button type="submit">Log in</button>
+  <div class="msg">__MESSAGE__</div>
+</form>
+</body>
+</html>
