@@ -84,11 +84,7 @@
       <h2>New game</h2>
       <label>White <select id="new-white"></select></label>
       <label>Black <select id="new-black"></select></label>
-      <label>You play <select id="new-seat">
-        <option value="white">White</option>
-        <option value="black">Black</option>
-        <option value="none">Nobody (watch)</option>
-      </select></label>
+      <label>You play <select id="new-seat"></select></label>
       <button onclick="createGame()">Create</button>
       <div id="newgame-msg" class="meta" style="color:#f88;font-size:13px"></div>
     </div>
@@ -172,6 +168,30 @@ function fillSelect(sel, value) {
 fillSelect(document.getElementById("new-white"), "human");
 fillSelect(document.getElementById("new-black"), "human");
 
+// "You play" offers only the human colours: none with two bots (watch only),
+// that colour with one human, either or both (one device) with two humans.
+function updateSeatChoices() {
+  const white = document.getElementById("new-white").value === "human";
+  const black = document.getElementById("new-black").value === "human";
+  const sel = document.getElementById("new-seat");
+  const previous = sel.value;
+  const choices = [];
+  if (white) choices.push(["white", "White"]);
+  if (black) choices.push(["black", "Black"]);
+  if (white && black) choices.push(["both", "Both (this device)"]);
+  choices.push(["none", white || black ? "Nobody (watch)" : "Nobody (bot game, watch)"]);
+  sel.innerHTML = "";
+  for (const [value, label] of choices) {
+    const opt = document.createElement("option");
+    opt.value = value; opt.textContent = label; sel.appendChild(opt);
+  }
+  sel.value = choices.some(([value]) => value === previous) ? previous : choices[0][0];
+  sel.disabled = choices.length === 1;
+}
+document.getElementById("new-white").onchange = updateSeatChoices;
+document.getElementById("new-black").onchange = updateSeatChoices;
+updateSeatChoices();
+
 async function refreshLobby() {
   clearTimeout(lobbyTimer);
   try {
@@ -219,11 +239,7 @@ async function createGame() {
   const msg = document.getElementById("newgame-msg");
   msg.textContent = "";
   const white = document.getElementById("new-white").value, black = document.getElementById("new-black").value;
-  let seat = document.getElementById("new-seat").value;
-  if (seat !== "none" && (seat === "white" ? white : black) !== "human") {
-    // Playing a colour a bot has: take the human side instead, or watch.
-    seat = white === "human" ? "white" : black === "human" ? "black" : "none";
-  }
+  const seat = document.getElementById("new-seat").value;
   try {
     const res = await api("/api/games", {white, black, seat, name: nameBox.value.trim()});
     if (res.token) saveToken(res.id, res.token);

@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 import threading
 import time
-from typing import Callable
+from typing import Callable, Iterable
 
 import powerup_chess as chess
 
@@ -33,10 +33,10 @@ class GameRegistry:
         self._games: dict[str, Game] = {}
         self._lock = threading.Lock()
 
-    def create(self, white: str, black: str, seat: chess.Color | None = None,
+    def create(self, white: str, black: str, seats: Iterable[chess.Color] = (),
                name: str = "") -> tuple[Game, str | None]:
-        """Start a game; if ``seat`` is given the creator takes that human
-        seat. Returns the game and the creator's seat token (or None)."""
+        """Start a game; the creator takes the human ``seats`` given (one
+        token for all of them). Returns the game and that token (or None)."""
         self.reap()
         with self._lock:
             if len(self._games) >= self.max_games:
@@ -46,7 +46,9 @@ class GameRegistry:
                 game_id = secrets.token_urlsafe(6)
             game = self.game_factory(white, black, game_id=game_id)
             self._games[game_id] = game
-        token = game.claim_seat(seat, name) if seat is not None else None
+        token = None
+        for color in seats:
+            token = game.claim_seat(color, name, token) or token
         return game, token
 
     def get(self, game_id: str) -> Game | None:

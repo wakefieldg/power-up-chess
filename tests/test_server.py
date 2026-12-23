@@ -137,7 +137,7 @@ class GameSeatTestCase(unittest.TestCase):
 class RegistryTestCase(unittest.TestCase):
     def test_create_get_limit(self):
         reg = GameRegistry(max_games=2)
-        game, token = reg.create("human", "human", W, "Alice")
+        game, token = reg.create("human", "human", [W], "Alice")
         self.assertIs(reg.get(game.id), game)
         self.assertEqual(game.seats_for(token), {W})
         reg.create("human", "human")
@@ -148,7 +148,7 @@ class RegistryTestCase(unittest.TestCase):
     def test_reap_idle_and_finished(self):
         reg = GameRegistry(idle_timeout=100, finished_timeout=10)
         idle, _ = reg.create("human", "human")
-        done, token = reg.create("human", "human", W)
+        done, token = reg.create("human", "human", [W])
         done.resign(done.seats_for(token))
         now = time.time()
         self.assertEqual(reg.reap(now + 5), [])
@@ -313,6 +313,25 @@ class HTTPTestCase(unittest.TestCase):
 
         res, _ = self.request("GET", "/api/games/nosuchgame/state", cookie=alice)
         self.assertEqual(res.status, 404)
+
+    def test_seat_choice_must_match_players(self):
+        cookie = self.login()
+        for white, black, seat in [("random", "greedy", "white"), ("random", "greedy", "both"),
+                                   ("human", "greedy", "black"), ("human", "greedy", "both"),
+                                   ("human", "human", "sideways")]:
+            res, body = self.request("POST", "/api/games", {"white": white, "black": black, "seat": seat},
+                                     cookie=cookie)
+            self.assertEqual(res.status, 400, (white, black, seat, body))
+        res, created = self.request("POST", "/api/games", {"white": "random", "black": "greedy", "seat": "none"},
+                                    cookie=cookie)
+        self.assertEqual(res.status, 200)
+        self.assertIsNone(created["token"])
+        res, created = self.request("POST", "/api/games", {"white": "human", "black": "human", "seat": "both",
+                                                           "name": "Hotseat"}, cookie=cookie)
+        self.assertEqual(res.status, 200)
+        _, state = self.request("GET", f"/api/games/{created['id']}/state", cookie=cookie, token=created["token"])
+        self.assertEqual(state["my_colors"], ["white", "black"])
+        self.assertEqual(state["open_seats"], [])
 
     def test_body_limit(self):
         cookie = self.login()

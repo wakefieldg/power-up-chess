@@ -11,7 +11,7 @@ Routes (all but /login need a session cookie; seat tokens travel in the
     GET  /                              lobby + board page (web/index.html)
     GET  /login, POST /login, POST /logout
     GET  /api/games                     live games and the allowed players
-    POST /api/games                     white, black, seat (white|black|none), name
+    POST /api/games                     white, black, seat (white|black|both|none), name
     GET  /api/games/<id>/state?since=N  the game as seen by this seat token
     POST /api/games/<id>/join           color, name
     POST /api/games/<id>/move           from, to (square indices, A1 = 0)
@@ -256,12 +256,21 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._error(400, "players must be one of " + ", ".join(app.players))
                 return
             seat_name = form.get("seat", "none")
-            seat = COLORS_BY_NAME.get(seat_name)
-            if seat is not None and (white if seat else black) != "human":
-                self._error(400, f"{seat_name} is a bot; pick a human colour or watch")
+            if seat_name == "both":
+                seats = [chess.WHITE, chess.BLACK]
+            elif seat_name == "none":
+                seats = []
+            elif seat_name in COLORS_BY_NAME:
+                seats = [COLORS_BY_NAME[seat_name]]
+            else:
+                self._error(400, "seat must be white, black, both or none")
+                return
+            players = {chess.WHITE: white, chess.BLACK: black}
+            if any(players[color] != "human" for color in seats):
+                self._error(400, "you can only play a human colour; pick another seat or watch")
                 return
             try:
-                game, token = app.registry.create(white, black, seat, clean_name(form.get("name")))
+                game, token = app.registry.create(white, black, seats, clean_name(form.get("name")))
             except RegistryFull as exc:
                 self._error(503, str(exc))
                 return

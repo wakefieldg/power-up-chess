@@ -36,7 +36,8 @@ the tailnet (it prints a link). Stopping the command removes the public URL.
 ## Playing
 
 - **New game**: choose White and Black (Human or a bot) and which side you
-  play, or "Nobody" to watch a bot game.
+  play. Only human colours are offered: "Both" seats one device on both
+  sides, and a bot vs bot game can only be watched.
 - **Joining**: open a game with an open seat and click "Join as ...". Your
   seat is remembered in this browser (localStorage), so reloading keeps it.
   Choose both seats on one device for over-the-board play.
