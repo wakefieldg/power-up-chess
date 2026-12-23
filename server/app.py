@@ -75,7 +75,7 @@ class App:
         self.auth = auth
         self.bots = bots
         self.index_html = load_page("index.html", PIECES=json.dumps(PIECES), BOTS=json.dumps(bots),
-                                    USERS=json.dumps(auth.users))
+                                    USERS=json.dumps(auth.users), RULES=load_page("rules.html"))
         options = "".join(f'<option value="{html.escape(u)}">{html.escape(u)}</option>' for u in auth.users)
         self.login_html = load_page("login.html", USERS=options)
 

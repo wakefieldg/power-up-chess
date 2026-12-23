@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
@@ -70,6 +71,9 @@ HTML = """<!DOCTYPE html>
   button { margin: 4px; padding: 6px 14px; font-size: 16px; }
   #players { margin-top: 12px; font-size: 15px; }
   #players select { font-size: 15px; padding: 3px; margin: 0 4px; }
+  .rules { margin: 12px; width: 560px; max-width: 95vw; font-size: 14px; line-height: 1.4; color: #ccc; }
+  .rules summary { cursor: pointer; font-size: 16px; color: #eee; }
+  .rules li { margin-bottom: 5px; }
   #transcript { margin: 12px; width: 560px; max-width: 95vw; height: 220px;
         font-family: monospace; font-size: 13px; }
 </style>
@@ -95,6 +99,7 @@ HTML = """<!DOCTYPE html>
   <button onclick="undo()">Undo</button>
   <button onclick="copyTranscript()">Copy transcript</button>
 </div>
+__RULES__
 <textarea id="transcript" readonly spellcheck="false"></textarea>
 <script>
 const PIECES = __PIECES__;
@@ -221,6 +226,10 @@ HTML = HTML.replace("__PIECES__", json.dumps({
         chess.svg.piece(chess.Piece(piece_type, color))
     for color in chess.COLORS for piece_type in chess.PIECE_TYPES
 })).replace("__PLAYERS__", json.dumps(PLAYERS))
+
+# The rules summary is shared with the multi-game server's page.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "rules.html"), encoding="utf-8") as _f:
+    HTML = HTML.replace("__RULES__", _f.read())
 
 
 def make_handler(game: Game) -> type[BaseHTTPRequestHandler]:

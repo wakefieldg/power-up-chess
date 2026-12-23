@@ -1,0 +1,15 @@
+<!-- Short rules summary, included by the server page (web/index.html) and by
+     minimal_web_gui.py. Keep it in step with spec.md section 2. -->
+<details class="rules">
+  <summary>Rules: how power-up chess differs</summary>
+  <p>Everything is normal chess except:</p>
+  <ul>
+    <li><b>Pawns</b> also capture diagonally <i>backwards</i>. A backward capture onto your own back rank does not promote.</li>
+    <li><b>Bishops</b> bounce off the board edges like a billiard ball, so they can attack round the corner. A bishop stops at the first piece it meets. (Queen diagonals do not bounce.)</li>
+    <li><b>Queens</b> can also move like a knight, jumping over pieces.</li>
+    <li><b>King blast</b> (once per game each): click your king, then click it again. Every piece next to it, of either colour, is removed. Not allowed if it leaves your king in check; it can get you out of check.</li>
+    <li><b>Rook teleport</b>: after a rook captures, you may move it to any empty square next to your queen (or your king if you have no queen), marked blue. Click the rook again to decline, which is not allowed while you are in check.</li>
+    <li><b>Knight multi-jump</b>: after a knight captures, it may keep jumping as long as each jump is another capture (marked purple). Click the knight again to stop. The chain ends when a capture gives check.</li>
+  </ul>
+  <p>Teleports and extra jumps are part of the same turn. Pawns promote to a queen automatically.</p>
+</details>
