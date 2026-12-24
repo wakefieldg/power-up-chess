@@ -145,8 +145,8 @@ class RegistryTestCase(unittest.TestCase):
             reg.create("human", "human")
         self.assertEqual(len(reg.summaries()), 2)
 
-    def test_reap_idle_and_finished(self):
-        reg = GameRegistry(idle_timeout=100, finished_timeout=10)
+    def test_reap_only_finished(self):
+        reg = GameRegistry(finished_timeout=10)
         idle = reg.create("human", "human")
         done = reg.create("human", "human", {W: "Gideon"})
         done.resign({W})
@@ -154,8 +154,36 @@ class RegistryTestCase(unittest.TestCase):
         self.assertEqual(reg.reap(now + 5), [])
         self.assertEqual(reg.reap(now + 20), [done.id])
         self.assertTrue(done.closed)
-        self.assertEqual(reg.reap(now + 200), [idle.id])
-        self.assertEqual(len(reg), 0)
+        self.assertEqual(reg.reap(now + 10 ** 7), [])  # unfinished: kept however idle
+        self.assertIs(reg.get(idle.id), idle)
+        self.assertFalse(idle.closed)
+
+    def test_reap_checkmate_and_stalemate(self):
+        reg = GameRegistry(finished_timeout=10)
+        mate = reg.create("human", "human", {W: "Gideon", B: "Olly"})
+        stale = reg.create("human", "human", {W: "Gideon", B: "Olly"})
+        for game, fen in ((mate, "7k/6Q1/6K1/8/8/8/8/8 b - - 0 1 bu=wb"),
+                          (stale, "7k/6R1/5K2/8/8/8/8/8 b - - 0 1 bu=wb")):
+            with game.lock:
+                game.board.set_fen(fen)
+                game._changed_locked()
+        self.assertTrue(mate.board.is_checkmate())
+        self.assertTrue(stale.board.is_stalemate())
+        self.assertEqual(reg.reap(time.time() + 5), [])
+        self.assertEqual(sorted(reg.reap(time.time() + 20)), sorted([mate.id, stale.id]))
+
+    def test_undone_finished_game_is_kept(self):
+        reg = GameRegistry(finished_timeout=10)
+        game = reg.create("human", "random")
+        game.close()  # no bot thread: drive the board directly
+        with game.lock:
+            game.board.set_fen("7k/8/5QK1/8/8/8/8/8 w - - 0 1 bu=wb")
+            game.board.push(chess.Move.from_uci("f6g7"))  # mate
+            game._changed_locked()
+        self.assertIsNotNone(game.finished_at)
+        game.undo({W})
+        self.assertIsNone(game.finished_at)
+        self.assertEqual(reg.reap(time.time() + 10 ** 7), [])
 
 
 class AuthTestCase(unittest.TestCase):

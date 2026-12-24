@@ -110,7 +110,9 @@ class Game:
     def _changed_locked(self) -> None:
         self.version += 1
         self.last_activity = time.time()
-        if self.finished_at is None and self.over_locked():
+        if not self.over_locked():
+            self.finished_at = None  # e.g. a finished game against a bot was undone
+        elif self.finished_at is None:
             self.finished_at = self.last_activity
 
     def over_locked(self) -> bool:
