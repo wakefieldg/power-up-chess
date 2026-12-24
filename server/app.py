@@ -297,7 +297,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-games", type=int, default=20)
     parser.add_argument("--max-bot-depth", type=int, default=4, choices=range(2, 6),
                         help="strongest bot offered (5 is slow)")
-    parser.add_argument("--idle-minutes", type=float, default=60, help="clear games idle this long")
+    parser.add_argument("--finished-minutes", type=float, default=60,
+                        help="clear finished games this long after they end (unfinished games are kept)")
     parser.add_argument("--users", default=DEFAULT_USERS,
                         help=f"comma-separated user names sharing the password (default {DEFAULT_USERS})")
     args = parser.parse_args(argv)
@@ -305,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     password = read_password()
     if len(password) < 8:
         print("Warning: a password shorter than 8 characters is easy to guess.", file=sys.stderr)
-    registry = GameRegistry(args.max_games, args.idle_minutes * 60, args.idle_minutes * 60)
+    registry = GameRegistry(args.max_games, args.finished_minutes * 60)
     try:
         auth = Auth(password, [u.strip() for u in args.users.split(",") if u.strip()])
     except ValueError as exc:

@@ -21,8 +21,10 @@ or non-interactively: `PUP_PASSWORD='...' PYTHONPATH=. python3 -m server`.
 
 It listens on 127.0.0.1:8001 only. Options: `--users` (`Gideon,Olly`:
 the names on the login page), `--port`, `--max-games` (20),
-`--max-bot-depth` (4; 5 is slow), `--idle-minutes` (60: idle or finished
-games are cleared after this).
+`--max-bot-depth` (4; 5 is slow), `--finished-minutes` (60: a game that has
+ended, by checkmate, stalemate, a draw or resignation, is cleared this long
+after it ends). Unfinished games are never cleared, however long they sit
+idle; they only go when the server stops.
 
 ## Put it on the internet (Tailscale Funnel)
 
